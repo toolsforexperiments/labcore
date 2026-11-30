@@ -899,8 +899,10 @@ def _reshape_to_grid(
     target = sweep_shape + inner_shp
     data = data.reshape(target)
 
-    # Transpose record-grid axes if sweep order ≠ nominal order
-    if sweep_shape != record_shape and grid_info.sweep_axes is not None:
+    # Transpose record-grid axes if sweep order ≠ nominal order. Compare axis
+    # names, not shapes: equal-length axes compare equal and skip the transpose.
+    if (grid_info.sweep_axes is not None
+            and grid_info.sweep_axes != grid_info.record_axes):
         if _reorder_indices is not None and len(sweep_shape) == len(record_shape):
             transpose_idxs = tuple(
                 _reorder_indices(grid_info.sweep_axes, grid_info.record_axes)
