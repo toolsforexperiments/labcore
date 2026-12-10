@@ -259,7 +259,9 @@ class TestProtocolOperation:
             (PlatformTypes.DUMMY, "dummy"),
         ],
     )
-    def test_build_sweep_dispatches_to_platform_implementation(self, platform, expected):
+    def test_build_sweep_dispatches_to_platform_implementation(
+        self, platform, expected
+    ):
         class _Op(ProtocolOperation):
             def _build_sweep_qick(self):
                 return "qick"
