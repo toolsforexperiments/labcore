@@ -8,6 +8,7 @@ parameter optimization lifecycle (success/retry/failure).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -308,6 +309,38 @@ class TestProtocolOperation:
         assert calls == ["build"]
         assert op.data_loc is None
 
+    def test_file_name_defaults_to_class_name(self):
+        op, _ = make_simple_op()
+        assert op.file_name() == op.name
+        assert op.file_name("_ground") == f"{op.name}_ground"
+
+    def test_file_name_uses_constructor_name(self):
+        class _Op(ProtocolOperation):
+            pass
+
+        op = _Op(name="custom")
+        assert op.file_name() == "custom"
+        assert op.file_name("_excited") == "custom_excited"
+        assert op.name == "_Op"  # display name unaffected
+
+    def test_execute_name_overrides_and_persists(self):
+        op, _ = make_simple_op()
+        op.data_name = "from_constructor"
+        op.execute(name="from_execute")
+        assert op.file_name() == "from_execute"
+        op.execute()  # e.g. a retry: override stays
+        assert op.file_name() == "from_execute"
+
+    def test_default_data_name_hook(self):
+        class _Op(ProtocolOperation):
+            def _default_data_name(self):
+                return f"qX_{self.name}"
+
+        op = _Op()
+        assert op.file_name() == "qX__Op"
+        op.data_name = "override"
+        assert op.file_name() == "override"
+
     def test_execute_increments_attempt_counters(self):
         op, _ = make_simple_op()
         op.execute()
@@ -537,9 +570,29 @@ class TestProtocolBase:
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
         proto = make_protocol([op], report_path=tmp_path)
         proto.execute()
-        report_dir = tmp_path / f"{proto.name}_report"
-        html_file = report_dir / f"{proto.name}_report.html"
-        assert html_file.exists()
+        html_files = list(tmp_path.glob(f"*/*-{proto.name}_report/{proto.name}_report.html"))
+        assert len(html_files) == 1
+        assert html_files[0].parent == proto.report_dir
+
+    def test_report_dir_uses_timestamp_layout(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        proto = make_protocol([op], report_path=tmp_path)
+        proto.execute()
+        rel = proto.report_dir.relative_to(tmp_path)
+        date_dir, folder = rel.parts
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_dir)
+        assert re.fullmatch(
+            rf"{date_dir}T\d{{6}}_[0-9a-f]{{8}}-{proto.name}_report", folder
+        )
+
+    def test_rerun_does_not_overwrite_report(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        proto = make_protocol([op], report_path=tmp_path)
+        proto.execute()
+        first = proto.report_dir
+        proto.execute()
+        assert proto.report_dir != first
+        assert len(list(tmp_path.glob("*/*_report/*.html"))) == 2
 
 
 # ===========================================================================

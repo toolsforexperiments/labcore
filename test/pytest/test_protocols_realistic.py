@@ -91,7 +91,7 @@ class TestGaussianFitWithRetry:
         assert len(op.improvements) == 1
 
         # HTML report exists
-        report_dir = tmp_path / f"{proto.name}_report"
+        report_dir = proto.report_dir
         html_file = report_dir / f"{proto.name}_report.html"
         assert html_file.exists()
 

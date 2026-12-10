@@ -95,7 +95,7 @@ class ExponentiallyDecayingSineOperation(ProtocolOperation):
 
         # Run and save the sweep
         logger.debug("Sweep created, running measurement")
-        loc, data_array = run_and_save_sweep(sweep, "data", self.name)
+        loc, data_array = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info(f"Measurement complete, data saved to {loc}")
 
         return Path(loc)
