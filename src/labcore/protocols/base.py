@@ -418,6 +418,38 @@ class ProtocolOperation:
     def _measure_dummy(self) -> Path:
         raise NotImplementedError("DUMMY measurement not implemented")
 
+    def _build_sweep_qick(self) -> Any:
+        raise NotImplementedError("QICK sweep builder not implemented")
+
+    def _build_sweep_opx(self) -> Any:
+        raise NotImplementedError("OPX sweep builder not implemented")
+
+    def _build_sweep_dummy(self) -> Any:
+        raise NotImplementedError("DUMMY sweep builder not implemented")
+
+    def build_sweep(self) -> Any:
+        """Return this operation's measurement sweep without running or saving it.
+
+        Dispatches to ``_build_sweep_qick`` / ``_build_sweep_opx`` /
+        ``_build_sweep_dummy``. The returned object is normally a labcore
+        ``Sweep`` that can be nested in a larger measurement, e.g.
+        ``sweep_parameter(flux, values) @ op.build_sweep()``. Operations that
+        save several datasets on a platform may return a tuple of sweeps; see
+        the operation's own documentation.
+
+        Unlike ``measure()``, this does not set or restore any parameters
+        that the operation changes around its run, and nothing is saved. The
+        caller is responsible for the parameter state while the sweep runs.
+        """
+        match self.platform_type:
+            case PlatformTypes.QICK:
+                return self._build_sweep_qick()
+            case PlatformTypes.OPX:
+                return self._build_sweep_opx()
+            case PlatformTypes.DUMMY:
+                return self._build_sweep_dummy()
+        raise NotImplementedError(f"Platform type {self.platform_type} not implemented")
+
     # TODO: How do we verify directionality in the information with datasets that are 2D or bigger.
     #  e.i.: How do we know which independent is store in which axis? This needs to be standardized for each measurement
     def _verify_shape(self) -> bool:

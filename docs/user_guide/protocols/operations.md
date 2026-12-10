@@ -35,7 +35,10 @@ reconciled by `load_data` so later steps see a canonical structure.
 - **`measure`** performs the measurement (or generates fake data on
   `DUMMY`) and saves it to disk via the standard sweep + DDH5 machinery.
   Dispatches to `_measure_dummy` / `_measure_qick` / `_measure_opx`.
-  Returns the path the data was written to.
+  Returns the path the data was written to. To get the sweep without
+  running it — e.g. to nest it in a larger measurement — use
+  `build_sweep()` (see [Using an operation's sweep in a larger
+  measurement](#using-an-operations-sweep-in-a-larger-measurement)).
 - **`load_data`** reads that path back into memory and **normalizes the
   data so that downstream steps see the same shape and variable names
   regardless of platform**. Different backends can save data with
@@ -160,6 +163,46 @@ it only needs to add behavior.
 Treat `analyze()` as the public lifecycle method called by the framework.
 Normal operations should override `_analyze_default()` or one of the
 platform hooks rather than overriding `analyze()` itself.
+
+### Using an operation's sweep in a larger measurement
+
+`measure()` builds a sweep, runs it, and saves it in one step. To reuse an
+operation's measurement inside a larger one (for example, a power Rabi at
+every point of a flux sweep), implement the optional
+`_build_sweep_dummy` / `_build_sweep_qick` / `_build_sweep_opx` hooks and
+call the public `build_sweep()`, which dispatches on the selected platform
+and returns the sweep without running or saving it:
+
+```python
+def _build_sweep_dummy(self):
+    x = np.linspace(self.start(), self.stop(), int(self.steps()))
+    return sweep_parameter("x", x, record_as(self._generate, "y"))
+
+def _measure_dummy(self) -> Path:
+    loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.name)
+    return loc
+```
+
+```python
+op = MyOperation(params)
+sweep = sweep_parameter(flux, np.linspace(-1, 1, 21)) @ op.build_sweep()
+loc, _ = run_and_save_sweep(sweep, "data", "my_operation_vs_flux")
+```
+
+Having `_measure_*` run its own `_build_sweep_*` keeps the two paths from
+drifting apart. Things to keep in mind:
+
+- `build_sweep()` does **not** do any parameter set-up that `_measure_*`
+  performs around its run (and restores afterwards). The caller is
+  responsible for the parameter state while the sweep runs. Operations
+  should document any such set-up in their `_build_sweep_*` docstrings.
+- Nothing is saved, and `data_loc` is not set; run the sweep yourself.
+- `load_data()` and `analyze()` expect the operation's own dataset layout,
+  so they generally do not work on a composed dataset with extra outer
+  dimensions.
+- An operation that saves several datasets on a platform may return a
+  tuple of sweeps; it should say so in its documentation.
+- Platforms without a builder raise `NotImplementedError`.
 
 :::{note}
 The leading underscore on methods like `_register_inputs`,

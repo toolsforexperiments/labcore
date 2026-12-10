@@ -250,6 +250,64 @@ class TestProtocolOperation:
 
         assert calls == []
 
+    @pytest.mark.parametrize(
+        ("platform", "expected"),
+        [
+            (PlatformTypes.QICK, "qick"),
+            (PlatformTypes.OPX, "opx"),
+            (PlatformTypes.DUMMY, "dummy"),
+        ],
+    )
+    def test_build_sweep_dispatches_to_platform_implementation(self, platform, expected):
+        class _Op(ProtocolOperation):
+            def _build_sweep_qick(self):
+                return "qick"
+
+            def _build_sweep_opx(self):
+                return "opx"
+
+            def _build_sweep_dummy(self):
+                return "dummy"
+
+        op = _Op()
+        op.platform_type = platform
+
+        assert op.build_sweep() == expected
+
+    @pytest.mark.parametrize(
+        ("platform", "match"),
+        [
+            (PlatformTypes.QICK, "QICK sweep builder"),
+            (PlatformTypes.OPX, "OPX sweep builder"),
+            (PlatformTypes.DUMMY, "DUMMY sweep builder"),
+        ],
+    )
+    def test_build_sweep_raises_when_platform_not_implemented(self, platform, match):
+        op = ProtocolOperation()
+        op.platform_type = platform
+
+        with pytest.raises(NotImplementedError, match=match):
+            op.build_sweep()
+
+    def test_build_sweep_does_not_measure(self):
+        calls = []
+
+        class _Op(ProtocolOperation):
+            def _build_sweep_dummy(self):
+                calls.append("build")
+                return "sweep"
+
+            def _measure_dummy(self):
+                calls.append("measure")
+                return Path("data")
+
+        op = _Op()
+        op.platform_type = PlatformTypes.DUMMY
+
+        assert op.build_sweep() == "sweep"
+        assert calls == ["build"]
+        assert op.data_loc is None
+
     def test_execute_increments_attempt_counters(self):
         op, _ = make_simple_op()
         op.execute()
