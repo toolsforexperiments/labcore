@@ -173,6 +173,42 @@ The same convention applies everywhere on this page (`_register_outputs`,
 `_register_success_update`, `_measure_*`, `_load_data_*`, `_analyze_*`, …).
 :::
 
+## Naming saved data
+
+Measurement hooks pass a name to `run_and_save_sweep`, which uses it as the
+last part of the data folder:
+
+```
+<data_dir>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>/data.ddh5
+```
+
+Use `self.file_name()` for that name instead of `self.name`, so users can
+change it without editing the operation:
+
+```python
+def _measure_dummy(self) -> Path:
+    loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+    return Path(loc)
+```
+
+Operations that save more than one dataset pass a suffix, e.g.
+`self.file_name("_ground")` and `self.file_name("_excited")`.
+
+`file_name()` picks the name in this order:
+
+1. A name passed to `execute(name=...)`. It stays set for later runs,
+   including retries.
+2. A name passed to the constructor, `MyOperation(..., name=...)`. Pass
+   `name` on to `super().__init__(name=name)` in your operation's
+   `__init__` to support this.
+3. `_default_data_name()`, which returns the class name. Override it to
+   build a default from current state, e.g. to prefix the active qubit. It
+   is called at save time, not at construction.
+
+An override replaces the whole name; the suffix is still appended.
+`self.name` itself is not affected and keeps being used for report
+headings and logs.
+
 ## Correcting itself
 
 ### Checks: assessing the result
@@ -431,7 +467,7 @@ class MinimalGaussianFit(ProtocolOperation):
             y_clean = 10.0 * np.exp(-((xv - 0.5) ** 2) / 8.0)
             return xv, y_clean + np.random.normal(0, 0.3)
 
-        loc, _ = run_and_save_sweep(Sweep(x, measure), "data", self.name)
+        loc, _ = run_and_save_sweep(Sweep(x, measure), "data", self.file_name())
         return Path(loc)
 
     def _load_data_dummy(self) -> None:

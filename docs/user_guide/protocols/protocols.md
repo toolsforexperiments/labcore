@@ -122,11 +122,15 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report to:
+report to a new folder that follows the same layout as data folders:
 
 ```
-<report_path>/<ProtocolName>_report/
+<report_path>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<ProtocolName>_report/<ProtocolName>_report.html
 ```
+
+`<ID>` is the first 8 characters of a UUID. After `execute()`, the
+protocol's `report_dir` attribute holds the folder of the report it just
+wrote.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
@@ -145,11 +149,8 @@ find:
 :align: center
 ```
 
-:::{warning}
-Re-running a protocol **overwrites** the previous report directory. Copy
-or rename `<report_path>/<ProtocolName>_report` before re-running if you
-want to keep a prior run.
-:::
+Each run gets its own folder, so re-running a protocol never overwrites
+an earlier report.
 
 ## Super-operations: a retry boundary around several operations
 
