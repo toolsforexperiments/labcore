@@ -570,7 +570,9 @@ class TestProtocolBase:
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
         proto = make_protocol([op], report_path=tmp_path)
         proto.execute()
-        html_files = list(tmp_path.glob(f"*/*-{proto.name}_report/{proto.name}_report.html"))
+        html_files = list(
+            tmp_path.glob(f"*/*-{proto.name}_report/{proto.name}_report.html")
+        )
         assert len(html_files) == 1
         assert html_files[0].parent == proto.report_dir
 

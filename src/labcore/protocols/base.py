@@ -361,7 +361,9 @@ class ProtocolOperation:
         otherwise ``_default_data_name()``. ``suffix`` is appended verbatim, for
         operations that save more than one dataset (e.g. ``"_ground"``).
         """
-        base = self.data_name if self.data_name is not None else self._default_data_name()
+        base = (
+            self.data_name if self.data_name is not None else self._default_data_name()
+        )
         return f"{base}{suffix}"
 
     def _register_inputs(self, **kwargs: ProtocolParameterBase) -> None:
