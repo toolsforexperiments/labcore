@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import logging
+import time
+import uuid
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
@@ -867,21 +870,44 @@ class SuperOperationBase(ProtocolOperation):
 
 # TODO: remove condition from the protocol. This simply should be all the checks. Have this reflect in the new report as well.
 class ProtocolBase:
-    def __init__(self, report_path: Path = Path("")):
+    def __init__(self, report_dir: Path = Path("protocol_reports")):
 
         self.name = self.__class__.__name__
         self.root_branch: BranchBase | None = None  # Required - must be set by subclass
         # True for successful protocol execution, False for failure at some operation, None for un-ran protocol
         self.success: bool | None = None
 
-        # HTML file the report is written to.
-        self.report_path = (
-            report_path if report_path != Path("") else Path(f"{self.name}_report.html")
-        )
+        # Base directory for reports. Each execution writes its report to
+        # <report_dir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>/<name>_report.html,
+        # following the same folder naming standard as measurement data.
+        self.report_dir = Path(report_dir)
+        # HTML file the report of the latest execution is written to.
+        self.report_path: Path | None = None
 
         # Don't run if the user didn't select a platform
         if PLATFORMTYPE is None:
             raise ValueError("Please choose a platform")
+
+    def _new_report_folder(self) -> Path:
+        """Return a new, unused folder for this execution's report.
+
+        Follows the same standard as ``DDH5Writer`` data folders:
+        ``<report_dir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>``, where ID is the
+        first 8 characters of a UUID, with ``-2``, ``-3``, ... appended if it exists.
+        """
+        ID = str(uuid.uuid1()).split("-")[0]
+        stamp = (
+            datetime.datetime.now().replace(microsecond=0).isoformat().replace(":", "")
+        )
+        folder = Path(
+            self.report_dir, time.strftime("%Y-%m-%d"), f"{stamp}_{ID}-{self.name}"
+        )
+        path = folder
+        idx = 2
+        while path.exists():
+            path = Path(f"{folder}-{idx}")
+            idx += 1
+        return path
 
     def _flatten_branch_for_execution(
         self, branch: BranchBase
@@ -978,6 +1004,7 @@ class ProtocolBase:
 
     def _assemble_report(self) -> Path:
         """Generate HTML report from executed operations and conditions with embedded images"""
+        assert self.report_path is not None
         self.report_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Use the executed_items collected during execution
@@ -1383,6 +1410,10 @@ class ProtocolBase:
             logger.error("Parameter verification failed")
             self.success = False
             return
+
+        run_folder = self._new_report_folder()
+        run_folder.mkdir(parents=True)
+        self.report_path = run_folder / f"{self.name}_report.html"
 
         # Execute the root branch (conditions evaluated at runtime)
         logger.info(f"Executing protocol with root branch: '{self.root_branch.name}'")

@@ -66,5 +66,10 @@ clarified; remove or rewrite entries that go stale.
   `self.report_output`; figures are embedded as base64 data URIs so the
   resulting file stands on its own. The default `correct()` adds a check
   table; `_register_success_update` adds parameter-improvement lines.
-  SuperOperations aggregate their sub-operations' contributions. Saved under
-  `report_path / "{ProtocolName}_report"`.
+  SuperOperations aggregate their sub-operations' contributions. `report_dir`
+  is a base directory (default `protocol_report`); each
+  `execute()` saves its report in a new folder that follows the data folder
+  standard, so reports never overwrite each other:
+  `report_dir/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-{ProtocolName}/{ProtocolName}_report.html`,
+  where ID is the first 8 characters of a UUID. After a run,
+  `protocol.report_path` points to the report file.

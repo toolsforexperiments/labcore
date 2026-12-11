@@ -69,8 +69,10 @@ class DummySuperOperation(SuperOperationBase):
 
 
 class DummyProtocol(ProtocolBase):
-    def __init__(self, params: Any = None, report_path: Path = Path("")) -> None:
-        super().__init__(report_path)
+    def __init__(
+        self, params: Any = None, report_dir: Path = Path("protocol_report")
+    ) -> None:
+        super().__init__(report_dir)
 
         # Create main branch
         main = BranchBase("Main")
