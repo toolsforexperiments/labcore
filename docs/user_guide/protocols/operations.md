@@ -74,9 +74,9 @@ and returns the
 {py:class}`EvaluateResult <labcore.protocols.base.EvaluateResult>`:
 
 ```python
-from labcore.protocols import select_platform
+from labcore.protocols import configure_protocols
 
-select_platform("DUMMY")
+configure_protocols("DUMMY")
 
 op = MyOperation()
 result = op.execute()
@@ -98,7 +98,7 @@ A few things to keep in mind:
 - The HTML report is **not** assembled — that happens only inside
   `ProtocolBase.execute()`. For development you typically just inspect
   `result.status` and `op.report_output` directly.
-- {py:func}`select_platform <labcore.protocols.select_platform>` still
+- {py:func}`configure_protocols <labcore.protocols.configure_protocols>` still
   has to be called first, exactly as it does for a protocol.
 
 ## Registering inputs, outputs, and platform code
@@ -156,7 +156,7 @@ def _analyze_qick(self) -> None:
 
 The base class's `measure()`, `load_data()`, and `analyze()` dispatch to the
 right method based on the platform selected with
-{py:func}`select_platform <labcore.protocols.select_platform>`. You only
+{py:func}`configure_protocols <labcore.protocols.configure_protocols>`. You only
 implement measurement and loading for platforms you actually run on; the
 others raise `NotImplementedError` if invoked. For analysis, an omitted
 platform hook automatically calls `_analyze_default`. A platform hook is a
@@ -216,8 +216,10 @@ The same convention applies everywhere on this page (`_register_outputs`,
 
 ## Naming saved data
 
-`measure()` passes a name to `run_and_save_sweep`, which uses it as the
-last part of the data folder:
+`measure()` passes a name to the configured runner. The default runner,
+`run_and_save_sweep`, uses it as the last part of the data folder, under
+the `data_dir` set with
+{py:func}`configure_protocols <labcore.protocols.configure_protocols>`:
 
 ```
 <data_dir>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>/data.ddh5
@@ -453,7 +455,7 @@ from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import dependent, independent, recording
 from labcore.measurement.sweep import Sweep
 from labcore.protocols import (
-    BranchBase, CheckResult, ProtocolBase, ProtocolOperation, select_platform,
+    BranchBase, CheckResult, ProtocolBase, ProtocolOperation, configure_protocols,
 )
 from labcore.testing.protocol_dummy.parameters import GaussianAmplitude
 
@@ -517,7 +519,7 @@ class MinimalProtocol(ProtocolBase):
         self.root_branch.extend([MinimalGaussianFit()])
 
 
-select_platform("DUMMY")
+configure_protocols("DUMMY")
 MinimalProtocol().execute()
 ```
 

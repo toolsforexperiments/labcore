@@ -61,12 +61,12 @@ See {doc}`operations` for how each step is implemented and customized.
 ## Run a protocol in 10 lines
 
 ```python
-from labcore.protocols import select_platform, ProtocolBase, BranchBase
+from labcore.protocols import configure_protocols, ProtocolBase, BranchBase
 from labcore.testing.protocol_dummy.gaussian_with_correction import (
     GaussianWithCorrectionOperation,
 )
 
-select_platform("DUMMY")
+configure_protocols("DUMMY")
 
 class HelloProtocol(ProtocolBase):
     def __init__(self):
@@ -85,7 +85,7 @@ the protocol writes an HTML report to the current directory.
 
 A few things to notice:
 
-- {py:func}`select_platform <labcore.protocols.select_platform>` is required
+- {py:func}`configure_protocols <labcore.protocols.configure_protocols>` is required
   before any protocol can be instantiated. It tells parameters and operations
   which hardware backend to dispatch to. `"DUMMY"` is the in-memory backend
   used for testing.

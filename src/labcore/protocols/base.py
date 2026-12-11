@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Callable, ClassVar
+from typing import Any, Callable, ClassVar, Protocol
 
 import markdown
 import numpy as np
@@ -21,6 +21,10 @@ def serialize_fit_params(params: Any) -> dict[str, dict[str, float | None]]:
     return {n: dict(value=v.value, error=v.stderr) for n, v in params.items()}
 
 
+class SweepRunner(Protocol):
+    def __call__(self, sweep: Sweep, data_dir: str | Path, name: str) -> Path: ...
+
+
 class PlatformTypes(Enum):
     OPX = auto()
     QICK = auto()
@@ -30,14 +34,37 @@ class PlatformTypes(Enum):
 PLATFORMTYPE: PlatformTypes | None = None
 
 
-def select_platform(platform: PlatformTypes | str) -> None:
-    """Select the hardware platform for subsequent protocol execution.
+def _run_and_save(sweep: Sweep, data_dir: str | Path, name: str) -> Path:
+    """Default ``SweepRunner``: run ``sweep`` and save it with ``run_and_save_sweep``."""
+    loc, _ = run_and_save_sweep(sweep, str(data_dir), name)
+    return Path(loc)
+
+
+RUNNER_FUNCTION: SweepRunner = _run_and_save
+DATADIR: str | Path = "."
+
+
+def configure_protocols(
+    platform: PlatformTypes | str,
+    *,
+    runner: SweepRunner | None = None,
+    data_dir: str | Path | None = None,
+) -> None:
+    """Configure how protocols run.
 
     Must be called once before instantiating any ``ProtocolBase`` subclass.
-    Accepts either a ``PlatformTypes`` member or its name as a string
-    (case-insensitive).
+
+    Args:
+        platform: Hardware platform. A ``PlatformTypes`` member or its name as
+            a string (case-insensitive).
+        runner: Function that ``ProtocolOperation.measure()`` uses to run and
+            save a sweep. Called as ``runner(sweep, data_dir, name)`` and must
+            return the folder the data was saved to. Left unchanged if not
+            given; the default runs ``run_and_save_sweep``.
+        data_dir: Folder passed to ``runner``. Left unchanged if not given;
+            the default is the current directory.
     """
-    global PLATFORMTYPE
+    global PLATFORMTYPE, RUNNER_FUNCTION, DATADIR
     if isinstance(platform, str):
         try:
             platform = PlatformTypes[platform.upper()]
@@ -47,6 +74,10 @@ def select_platform(platform: PlatformTypes | str) -> None:
                 f"Unknown platform {platform!r}. Valid options: {valid}."
             ) from err
     PLATFORMTYPE = platform
+    if runner is not None:
+        RUNNER_FUNCTION = runner
+    if data_dir is not None:
+        DATADIR = data_dir
 
 
 @dataclass
@@ -483,14 +514,16 @@ class ProtocolOperation:
             return False
 
     def measure(self) -> Path:
-        """Run ``self.sweep`` and save it under ``data/`` with ``self.name``.
+        """Run ``self.sweep`` with the configured runner and save it under
+        the configured data directory, named ``self.name``.
 
-        Sets and returns ``data_loc``. Override this (and call
+        The runner and directory are set with ``configure_protocols``; by
+        default the sweep is saved with ``run_and_save_sweep`` in the current
+        directory. Sets and returns ``data_loc``. Override this (and call
         ``super().measure()``) to set parameters before the run or restore
         them afterwards.
         """
-        loc, _ = run_and_save_sweep(self.sweep, "data", self.name)
-        self.data_loc = Path(loc)
+        self.data_loc = RUNNER_FUNCTION(self.sweep, DATADIR, self.name)
         return self.data_loc
 
     def _analyze_default(self) -> None:

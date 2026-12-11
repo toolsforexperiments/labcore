@@ -8,31 +8,60 @@ dynamic.
 
 This page assumes you have read {doc}`parameters` and {doc}`operations`.
 
-## Picking a platform
+## Configuring protocols
 
-Call {py:func}`select_platform <labcore.protocols.select_platform>` once
+Call {py:func}`configure_protocols <labcore.protocols.configure_protocols>` once
 at the top of your script or notebook, before instantiating any
 {py:class}`ProtocolBase <labcore.protocols.base.ProtocolBase>`:
 
 ```python
-from labcore.protocols import select_platform
+from labcore.protocols import configure_protocols
 
-select_platform("DUMMY")     # in-memory, for tests and examples
+configure_protocols("DUMMY")     # in-memory, for tests and examples
 # or
-select_platform("QICK")      # real RFSoC hardware
+configure_protocols("QICK")      # real RFSoC hardware
 # or
-select_platform("OPX")       # Quantum Machines OPX
+configure_protocols("OPX")       # Quantum Machines OPX
 ```
 
 This is the global signal that tells parameters and operations which
 platform-specific getter/setter to dispatch to. Instantiating a protocol
 without first calling
-{py:func}`select_platform <labcore.protocols.select_platform>` raises
+{py:func}`configure_protocols <labcore.protocols.configure_protocols>` raises
 `ValueError("Please choose a platform")`.
 
 You only need to call this once per process. A notebook running
 exploratory operations, a script running a full protocol, and a unit test
 all pick their own platform at startup and stick with it.
+
+### Where measurement data goes
+
+`configure_protocols` also sets how `measure()` runs and saves each
+operation's sweep. Both settings are optional; leaving one out keeps its
+current value.
+
+- `data_dir` — the folder data is saved under. The default is the current
+  directory.
+- `runner` — the function that runs and saves a sweep. It is called as
+  `runner(sweep, data_dir, name)` and must return the folder the data was
+  saved to (a `Path`); that becomes the operation's `data_loc`. The
+  default runs labcore's `run_and_save_sweep`.
+
+```python
+from pathlib import Path
+
+def my_runner(sweep, data_dir, name) -> Path:
+    # e.g. run on a remote server, add metadata, ...
+    ...
+
+configure_protocols("QICK", runner=my_runner, data_dir="data")
+```
+
+:::{note}
+Change these settings only through `configure_protocols`. Assigning to a
+name you imported, e.g. `from labcore.protocols.base import DATADIR` and
+then `DATADIR = "data"`, does not change what `measure()` uses.
+:::
 
 ## A simple protocol — the flat case
 
