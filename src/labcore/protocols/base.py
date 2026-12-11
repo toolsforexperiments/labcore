@@ -5,7 +5,8 @@ import logging
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Callable, ClassVar, Protocol
+from typing import Any, Callable, ClassVar
+from typing import Protocol as NativePythonProtocol
 
 import markdown
 import numpy as np
@@ -21,7 +22,7 @@ def serialize_fit_params(params: Any) -> dict[str, dict[str, float | None]]:
     return {n: dict(value=v.value, error=v.stderr) for n, v in params.items()}
 
 
-class SweepRunner(Protocol):
+class SweepRunner(NativePythonProtocol):
     def __call__(self, sweep: Sweep, data_dir: str | Path, name: str) -> Path: ...
 
 
