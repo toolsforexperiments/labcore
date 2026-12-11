@@ -307,10 +307,10 @@ class ProtocolOperation:
 
     DEFAULT_MAX_ATTEMPTS = 100  # Default max retry attempts for operations
 
-    def __init__(self) -> None:
+    def __init__(self, name: str | None = None) -> None:
         global PLATFORMTYPE
 
-        self.name = self.__class__.__name__
+        self.name = name if name is not None else self.__class__.__name__
 
         self.platform_type: PlatformTypes | None = PLATFORMTYPE
         self.data_loc: Path | None = None
@@ -693,8 +693,8 @@ class SuperOperationBase(ProtocolOperation):
         ...             return OperationStatus.RETRY
     """
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, name: str | None = None) -> None:
+        super().__init__(name=name)
         self.operations: list[ProtocolOperation] = []
 
     def _validate_operations(self) -> None:
@@ -810,7 +810,10 @@ class ProtocolBase:
         # True for successful protocol execution, False for failure at some operation, None for un-ran protocol
         self.success: bool | None = None
 
-        self.report_path = report_path
+        # HTML file the report is written to.
+        self.report_path = (
+            report_path if report_path != Path("") else Path(f"{self.name}_report.html")
+        )
 
         # Don't run if the user didn't select a platform
         if PLATFORMTYPE is None:
@@ -911,9 +914,7 @@ class ProtocolBase:
 
     def _assemble_report(self) -> Path:
         """Generate HTML report from executed operations and conditions with embedded images"""
-        # Create report directory structure
-        report_dir = self.report_path / f"{self.name}_report"
-        report_dir.mkdir(exist_ok=True)
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Use the executed_items collected during execution
         if not hasattr(self, "executed_items"):
@@ -1220,12 +1221,11 @@ class ProtocolBase:
 """
 
         # Save HTML file
-        html_file = report_dir / f"{self.name}_report.html"
-        html_file.write_text(html_template)
+        self.report_path.write_text(html_template)
 
-        logger.info(f"Report generated: {html_file}")
+        logger.info(f"Report generated: {self.report_path}")
 
-        return html_file
+        return self.report_path
 
     def _execute_operation(self, op: ProtocolOperation) -> bool:
         """

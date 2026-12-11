@@ -76,7 +76,7 @@ class TestGaussianFitWithRetry:
         monkeypatch.chdir(tmp_path)
 
         op = GaussianOperation()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -91,9 +91,7 @@ class TestGaussianFitWithRetry:
         assert len(op.improvements) == 1
 
         # HTML report exists
-        report_dir = tmp_path / f"{proto.name}_report"
-        html_file = report_dir / f"{proto.name}_report.html"
-        assert html_file.exists()
+        assert proto.report_path.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +104,7 @@ class TestExponentialFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = ExponentialOperation()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -129,7 +127,7 @@ class TestExponentialDecayFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = ExponentialDecayOperation()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -151,7 +149,7 @@ class TestLinearFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = LinearOperation()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -174,7 +172,9 @@ class TestCosineAndLinearParameterFlow:
 
         cosine_op = CosineOperation()
         linear_op = LinearOperation()
-        proto = make_protocol([cosine_op, linear_op], report_path=tmp_path)
+        proto = make_protocol(
+            [cosine_op, linear_op], report_path=tmp_path / "report.html"
+        )
         proto.execute()
 
         assert proto.success is True
@@ -198,7 +198,7 @@ class TestDummySuperOperationRetries:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", True)
 
-        proto = DummyProtocol(report_path=tmp_path)
+        proto = DummyProtocol(report_path=tmp_path / "report.html")
         proto.execute()
 
         # DummySuperOperation is the second item in the main branch
@@ -218,7 +218,7 @@ class TestConditionRoutingInFullProtocol:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", True)
 
-        proto = DummyProtocol(report_path=tmp_path)
+        proto = DummyProtocol(report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -231,7 +231,7 @@ class TestConditionRoutingInFullProtocol:
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", False)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_C", True)
 
-        proto = DummyProtocol(report_path=tmp_path)
+        proto = DummyProtocol(report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -267,7 +267,7 @@ class TestFailureOnBadData:
 
         op = _NoisyGaussian()
         op.max_attempts = 1  # don't retry — fail fast
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is False

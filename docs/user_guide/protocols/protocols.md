@@ -56,7 +56,7 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_path: Path = Path(".")):
+    def __init__(self, params, report_path: Path | None = None):
         super().__init__(report_path)
 
         self.root_branch = BranchBase("QubitTuneup")
@@ -89,7 +89,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_path=Path("./reports"))
+qt = QubitTuneup(params=my_proxy, report_path=Path("./reports/qubit_tuneup.html"))
 qt.execute()
 ```
 
@@ -122,11 +122,9 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report to:
-
-```
-<report_path>/<ProtocolName>_report/
-```
+report to `report_path`. If you don't pass `report_path`, it defaults to
+`<ProtocolName>_report.html` in the current directory. Missing parent
+folders are created.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
@@ -146,9 +144,8 @@ find:
 ```
 
 :::{warning}
-Re-running a protocol **overwrites** the previous report directory. Copy
-or rename `<report_path>/<ProtocolName>_report` before re-running if you
-want to keep a prior run.
+Re-running a protocol **overwrites** the file at `report_path`. Pass a
+different `report_path` if you want to keep an earlier report.
 :::
 
 ## Super-operations: a retry boundary around several operations

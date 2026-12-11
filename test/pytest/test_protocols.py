@@ -91,7 +91,7 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_path: Path = Path("")):
+def make_protocol(ops, report_path: Path | None = None):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
@@ -249,6 +249,18 @@ class TestProtocolOperation:
             _Op().analyze()
 
         assert calls == []
+
+    def test_name_defaults_to_class_name(self):
+        class _Op(ProtocolOperation):
+            pass
+
+        assert _Op().name == "_Op"
+
+    def test_name_set_on_instantiation(self):
+        class _Op(ProtocolOperation):
+            pass
+
+        assert _Op(name="custom").name == "custom"
 
     def test_execute_increments_attempt_counters(self):
         op, _ = make_simple_op()
@@ -463,25 +475,25 @@ class TestProtocolBase:
 
     def test_execute_success(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
         assert proto.success is True
 
     def test_execute_failure_stops_protocol(self, tmp_path):
         op1, _ = make_simple_op(status=OperationStatus.FAILURE)
         op2, log2 = make_simple_op()
-        proto = make_protocol([op1, op2], report_path=tmp_path)
+        proto = make_protocol([op1, op2], report_path=tmp_path / "report.html")
         proto.execute()
         assert proto.success is False
         assert "evaluate" not in log2  # second op never ran
 
     def test_execute_generates_html_report(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
+        report_path = tmp_path / "sub" / "report.html"
+        proto = make_protocol([op], report_path=report_path)
         proto.execute()
-        report_dir = tmp_path / f"{proto.name}_report"
-        html_file = report_dir / f"{proto.name}_report.html"
-        assert html_file.exists()
+        assert report_path.exists()
+        assert list(tmp_path.rglob("*.html")) == [report_path]
 
 
 # ===========================================================================
@@ -529,7 +541,7 @@ class TestParameterOptimizationLifecycle:
                 return EvaluateResult(OperationStatus.SUCCESS)
 
         op = _Op()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -560,7 +572,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 3
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -584,7 +596,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 2
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is False
@@ -859,5 +871,5 @@ class TestCorrectionParameter:
         """CorrectionParameter should be checked in verify_all_parameters()."""
         op, _ = make_simple_op()
         op._register_correction_params(win=make_correction_param())
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         assert proto.verify_all_parameters() is True
