@@ -56,7 +56,7 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_path: Path = Path(".")):
+    def __init__(self, params, report_path: Path | None = None):
         super().__init__(report_path)
 
         self.root_branch = BranchBase("QubitTuneup")
@@ -89,7 +89,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_path=Path("./reports"))
+qt = QubitTuneup(params=my_proxy, report_path=Path("./reports/qubit_tuneup.html"))
 qt.execute()
 ```
 
@@ -122,15 +122,9 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report to a new folder that follows the same layout as data folders:
-
-```
-<report_path>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<ProtocolName>_report/<ProtocolName>_report.html
-```
-
-`<ID>` is the first 8 characters of a UUID. After `execute()`, the
-protocol's `report_dir` attribute holds the folder of the report it just
-wrote.
+report to `report_path`. If you don't pass `report_path`, it defaults to
+`<ProtocolName>_report.html` in the current directory. Missing parent
+folders are created.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
@@ -149,8 +143,10 @@ find:
 :align: center
 ```
 
-Each run gets its own folder, so re-running a protocol never overwrites
-an earlier report.
+:::{warning}
+Re-running a protocol **overwrites** the file at `report_path`. Pass a
+different `report_path` if you want to keep an earlier report.
+:::
 
 ## Super-operations: a retry boundary around several operations
 

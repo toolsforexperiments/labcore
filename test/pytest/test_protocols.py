@@ -8,7 +8,6 @@ parameter optimization lifecycle (success/retry/failure).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -92,7 +91,7 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_path: Path = Path("")):
+def make_protocol(ops, report_path: Path | None = None):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
@@ -251,37 +250,17 @@ class TestProtocolOperation:
 
         assert calls == []
 
-    def test_file_name_defaults_to_class_name(self):
-        op, _ = make_simple_op()
-        assert op.file_name() == op.name
-        assert op.file_name("_ground") == f"{op.name}_ground"
-
-    def test_file_name_uses_constructor_name(self):
+    def test_name_defaults_to_class_name(self):
         class _Op(ProtocolOperation):
             pass
 
-        op = _Op(name="custom")
-        assert op.file_name() == "custom"
-        assert op.file_name("_excited") == "custom_excited"
-        assert op.name == "_Op"  # display name unaffected
+        assert _Op().name == "_Op"
 
-    def test_execute_name_overrides_and_persists(self):
-        op, _ = make_simple_op()
-        op.data_name = "from_constructor"
-        op.execute(name="from_execute")
-        assert op.file_name() == "from_execute"
-        op.execute()  # e.g. a retry: override stays
-        assert op.file_name() == "from_execute"
-
-    def test_default_data_name_hook(self):
+    def test_name_set_on_instantiation(self):
         class _Op(ProtocolOperation):
-            def _default_data_name(self):
-                return f"qX_{self.name}"
+            pass
 
-        op = _Op()
-        assert op.file_name() == "qX__Op"
-        op.data_name = "override"
-        assert op.file_name() == "override"
+        assert _Op(name="custom").name == "custom"
 
     def test_execute_increments_attempt_counters(self):
         op, _ = make_simple_op()
@@ -496,47 +475,25 @@ class TestProtocolBase:
 
     def test_execute_success(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
         assert proto.success is True
 
     def test_execute_failure_stops_protocol(self, tmp_path):
         op1, _ = make_simple_op(status=OperationStatus.FAILURE)
         op2, log2 = make_simple_op()
-        proto = make_protocol([op1, op2], report_path=tmp_path)
+        proto = make_protocol([op1, op2], report_path=tmp_path / "report.html")
         proto.execute()
         assert proto.success is False
         assert "evaluate" not in log2  # second op never ran
 
     def test_execute_generates_html_report(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
+        report_path = tmp_path / "sub" / "report.html"
+        proto = make_protocol([op], report_path=report_path)
         proto.execute()
-        html_files = list(
-            tmp_path.glob(f"*/*-{proto.name}_report/{proto.name}_report.html")
-        )
-        assert len(html_files) == 1
-        assert html_files[0].parent == proto.report_dir
-
-    def test_report_dir_uses_timestamp_layout(self, tmp_path):
-        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
-        proto.execute()
-        rel = proto.report_dir.relative_to(tmp_path)
-        date_dir, folder = rel.parts
-        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_dir)
-        assert re.fullmatch(
-            rf"{date_dir}T\d{{6}}_[0-9a-f]{{8}}-{proto.name}_report", folder
-        )
-
-    def test_rerun_does_not_overwrite_report(self, tmp_path):
-        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path)
-        proto.execute()
-        first = proto.report_dir
-        proto.execute()
-        assert proto.report_dir != first
-        assert len(list(tmp_path.glob("*/*_report/*.html"))) == 2
+        assert report_path.exists()
+        assert list(tmp_path.rglob("*.html")) == [report_path]
 
 
 # ===========================================================================
@@ -584,7 +541,7 @@ class TestParameterOptimizationLifecycle:
                 return EvaluateResult(OperationStatus.SUCCESS)
 
         op = _Op()
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -615,7 +572,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 3
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is True
@@ -639,7 +596,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 2
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         proto.execute()
 
         assert proto.success is False
@@ -914,5 +871,5 @@ class TestCorrectionParameter:
         """CorrectionParameter should be checked in verify_all_parameters()."""
         op, _ = make_simple_op()
         op._register_correction_params(win=make_correction_param())
-        proto = make_protocol([op], report_path=tmp_path)
+        proto = make_protocol([op], report_path=tmp_path / "report.html")
         assert proto.verify_all_parameters() is True
