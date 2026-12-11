@@ -32,12 +32,13 @@ can specialize for a platform when the analysis itself genuinely differs.
 Per-platform quirks in field names and array shapes should still be
 reconciled by `load_data` so later steps see a canonical structure.
 
-- **`measure`** performs the measurement (or generates fake data on
-  `DUMMY`) and saves it to disk via the standard sweep + DDH5 machinery.
-  Dispatches to `_measure_dummy` / `_measure_qick` / `_measure_opx`.
-  Returns the path the data was written to. To get the sweep without
-  running it — e.g. to nest it in a larger measurement — use
-  `build_sweep()` (see [Using an operation's sweep in a larger
+- **`measure`** runs the operation's sweep (real hardware, or fake data
+  on `DUMMY`) and saves it to disk via the standard sweep + DDH5
+  machinery. The sweep comes from the `sweep` property, which dispatches
+  to `_build_sweep_dummy` / `_build_sweep_qick` / `_build_sweep_opx`.
+  Returns the path the data was written to and sets `data_loc`. To get
+  the sweep without running it — e.g. to nest it in a larger measurement
+  — read `sweep` yourself (see [Using an operation's sweep in a larger
   measurement](#using-an-operations-sweep-in-a-larger-measurement)).
 - **`load_data`** reads that path back into memory and **normalizes the
   data so that downstream steps see the same shape and variable names
@@ -125,16 +126,18 @@ get verified before the protocol runs; outputs are written by `correct()`
 on success; correction parameters skip the hardware verification check.
 
 Platform-specific work is split into hooks in the same way as parameter
-getters and setters. Measurement and data loading require a hook for each
-supported platform; analysis additionally provides a shared default:
+getters and setters. Building the sweep and loading data require a hook
+for each supported platform; analysis additionally provides a shared
+default. `measure()` itself is shared: it runs whatever sweep the
+platform's builder returns and saves it.
 
 ```python
-def _measure_dummy(self) -> Path:
-    # generate fake data and run a sweep into a DDH5 file
+def _build_sweep_dummy(self) -> Sweep:
+    # return a sweep that generates fake data
     ...
 
-def _measure_qick(self) -> Path:
-    # write QICK pulse sequence, run, save
+def _build_sweep_qick(self) -> Sweep:
+    # return a sweep that runs the QICK pulse sequence
     ...
 
 def _load_data_dummy(self) -> None:
@@ -166,80 +169,66 @@ platform hooks rather than overriding `analyze()` itself.
 
 ### Using an operation's sweep in a larger measurement
 
-`measure()` builds a sweep, runs it, and saves it in one step. To reuse an
+`measure()` reads `sweep`, runs it, and saves it in one step. To reuse an
 operation's measurement inside a larger one (for example, a power Rabi at
-every point of a flux sweep), implement the optional
-`_build_sweep_dummy` / `_build_sweep_qick` / `_build_sweep_opx` hooks and
-call the public `build_sweep()`, which dispatches on the selected platform
-and returns the sweep without running or saving it:
+every point of a flux sweep), read the `sweep` property yourself. It
+dispatches on the selected platform and returns the sweep without running
+or saving it. Each access builds a new sweep:
 
 ```python
-def _build_sweep_dummy(self):
+def _build_sweep_dummy(self) -> Sweep:
     x = np.linspace(self.start(), self.stop(), int(self.steps()))
     return sweep_parameter("x", x, record_as(self._generate, "y"))
-
-def _measure_dummy(self) -> Path:
-    loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.name)
-    return loc
 ```
 
 ```python
 op = MyOperation(params)
-sweep = sweep_parameter(flux, np.linspace(-1, 1, 21)) @ op.build_sweep()
+sweep = sweep_parameter(flux, np.linspace(-1, 1, 21)) @ op.sweep
 loc, _ = run_and_save_sweep(sweep, "data", "my_operation_vs_flux")
 ```
 
-Having `_measure_*` run its own `_build_sweep_*` keeps the two paths from
-drifting apart. Things to keep in mind:
+Because `measure()` and `sweep` use the same builder, the two paths
+can't drift apart. Things to keep in mind:
 
-- `build_sweep()` does **not** do any parameter set-up that `_measure_*`
-  performs around its run (and restores afterwards). The caller is
-  responsible for the parameter state while the sweep runs. Operations
-  should document any such set-up in their `_build_sweep_*` docstrings.
+- If an operation needs to set parameters before its run (and restore
+  them afterwards), it overrides `measure()` and calls
+  `super().measure()` in between. `sweep` skips that set-up, so the
+  caller is responsible for the parameter state while the sweep runs.
+  Operations should document any such set-up in their `_build_sweep_*`
+  docstrings.
 - Nothing is saved, and `data_loc` is not set; run the sweep yourself.
 - `load_data()` and `analyze()` expect the operation's own dataset layout,
   so they generally do not work on a composed dataset with extra outer
   dimensions.
-- An operation that saves several datasets on a platform may return a
-  tuple of sweeps; it should say so in its documentation.
 - Platforms without a builder raise `NotImplementedError`.
 
 :::{note}
 The leading underscore on methods like `_register_inputs`,
-`_register_check`, `_measure_dummy`, and `_load_data_dummy` is the Python
+`_register_check`, `_build_sweep_dummy`, and `_load_data_dummy` is the Python
 convention for *"internal — don't call from outside the class."* It is a
 signal to whoever is **using** an operation: instantiate it, hand it to a
 protocol, and let the framework call these for you. Whoever is **writing**
 an operation absolutely does use them — in `__init__` and in overrides.
 The same convention applies everywhere on this page (`_register_outputs`,
 `_register_correction_params`, `_register_check`,
-`_register_success_update`, `_measure_*`, `_load_data_*`, `_analyze_*`, …).
+`_register_success_update`, `_build_sweep_*`, `_load_data_*`, `_analyze_*`, …).
 :::
 
 ## Naming saved data
 
-Measurement hooks pass a name to `run_and_save_sweep`, which uses it as the
+`measure()` passes a name to `run_and_save_sweep`, which uses it as the
 last part of the data folder:
 
 ```
 <data_dir>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>/data.ddh5
 ```
 
-That name is `self.name`, which defaults to the class name:
-
-```python
-def _measure_dummy(self) -> Path:
-    loc, _ = run_and_save_sweep(sweep, "data", self.name)
-    return Path(loc)
-```
+That name is `self.name`, which defaults to the class name.
 
 To use a different name, pass it when you create the operation,
 `MyOperation(..., name="my_name")`. Your operation's `__init__` must pass
 `name` on to `super().__init__(name=name)` for this to work. The name is
 also used in report headings and logs.
-
-Operations that save more than one dataset add a suffix, e.g.
-`f"{self.name}_ground"` and `f"{self.name}_excited"`.
 
 ## Correcting itself
 
@@ -455,8 +444,6 @@ Copy it into a script, run it, and the
 protocol will execute end-to-end on the `DUMMY` platform:
 
 ```python
-from pathlib import Path
-
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -464,7 +451,6 @@ from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import Gaussian
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import Sweep
 from labcore.protocols import (
     BranchBase, CheckResult, ProtocolBase, ProtocolOperation, select_platform,
@@ -491,7 +477,7 @@ class MinimalGaussianFit(ProtocolOperation):
         self.fit_result = None
         self.snr = None
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self) -> Sweep:
         x = np.linspace(-10, 10, 100)
 
         @recording(independent("x"), dependent("y"))
@@ -499,8 +485,7 @@ class MinimalGaussianFit(ProtocolOperation):
             y_clean = 10.0 * np.exp(-((xv - 0.5) ** 2) / 8.0)
             return xv, y_clean + np.random.normal(0, 0.3)
 
-        loc, _ = run_and_save_sweep(Sweep(x, measure), "data", self.name)
-        return Path(loc)
+        return Sweep(x, measure)
 
     def _load_data_dummy(self) -> None:
         data = datadict_from_hdf5(self.data_loc / "data.ddh5")
@@ -558,7 +543,7 @@ That file maps onto the sections of this page like so:
 | Registering inputs / outputs / correction params | top of `__init__` |
 | Registering a check + correction | `_register_check` call in `__init__` |
 | Correction subclass | `_ReduceNoiseLevelCorrection` |
-| Platform code | `_measure_dummy`, `_load_data_dummy` |
+| Platform code | `_build_sweep_dummy`, `_load_data_dummy` |
 | Default analysis | `_analyze_default()` |
 | Override of `correct()` | bottom of the class |
 

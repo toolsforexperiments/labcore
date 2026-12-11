@@ -11,6 +11,9 @@ import markdown
 import numpy as np
 from numpy.typing import ArrayLike
 
+from labcore.measurement import Sweep
+from labcore.measurement.storage import run_and_save_sweep
+
 logger = logging.getLogger(__name__)
 
 
@@ -409,37 +412,27 @@ class ProtocolOperation:
                         return c
         return None
 
-    def _measure_qick(self) -> Path:
-        raise NotImplementedError("QICK measurement not implemented")
-
-    def _measure_opx(self) -> Path:
-        raise NotImplementedError("OPX measurement not implemented")
-
-    def _measure_dummy(self) -> Path:
-        raise NotImplementedError("DUMMY measurement not implemented")
-
-    def _build_sweep_qick(self) -> Any:
+    def _build_sweep_qick(self) -> Sweep:
         raise NotImplementedError("QICK sweep builder not implemented")
 
-    def _build_sweep_opx(self) -> Any:
+    def _build_sweep_opx(self) -> Sweep:
         raise NotImplementedError("OPX sweep builder not implemented")
 
-    def _build_sweep_dummy(self) -> Any:
+    def _build_sweep_dummy(self) -> Sweep:
         raise NotImplementedError("DUMMY sweep builder not implemented")
 
-    def build_sweep(self) -> Any:
-        """Return this operation's measurement sweep without running or saving it.
+    @property
+    def sweep(self) -> Sweep:
+        """This operation's measurement sweep, not run or saved.
 
         Dispatches to ``_build_sweep_qick`` / ``_build_sweep_opx`` /
-        ``_build_sweep_dummy``. The returned object is normally a labcore
-        ``Sweep`` that can be nested in a larger measurement, e.g.
-        ``sweep_parameter(flux, values) @ op.build_sweep()``. Operations that
-        save several datasets on a platform may return a tuple of sweeps; see
-        the operation's own documentation.
+        ``_build_sweep_dummy``, so each access builds a new sweep. It can be
+        nested in a larger measurement, e.g.
+        ``sweep_parameter(flux, values) @ op.sweep``.
 
-        Unlike ``measure()``, this does not set or restore any parameters
-        that the operation changes around its run, and nothing is saved. The
-        caller is responsible for the parameter state while the sweep runs.
+        Unlike ``measure()``, nothing is saved, and parameter set-up that an
+        operation does in an overridden ``measure()`` is skipped. The caller
+        is responsible for the parameter state while the sweep runs.
         """
         match self.platform_type:
             case PlatformTypes.QICK:
@@ -490,20 +483,15 @@ class ProtocolOperation:
             return False
 
     def measure(self) -> Path:
-        match self.platform_type:
-            case PlatformTypes.QICK:
-                loc = self._measure_qick()
-                self.data_loc = loc
-                return loc
-            case PlatformTypes.OPX:
-                loc = self._measure_opx()
-                self.data_loc = loc
-                return loc
-            case PlatformTypes.DUMMY:
-                loc = self._measure_dummy()
-                self.data_loc = loc
-                return loc
-        raise NotImplementedError(f"Platform type {self.platform_type} not implemented")
+        """Run ``self.sweep`` and save it under ``data/`` with ``self.name``.
+
+        Sets and returns ``data_loc``. Override this (and call
+        ``super().measure()``) to set parameters before the run or restore
+        them afterwards.
+        """
+        loc, _ = run_and_save_sweep(self.sweep, "data", self.name)
+        self.data_loc = Path(loc)
+        return self.data_loc
 
     def _analyze_default(self) -> None:
         """Analyze loaded data when no platform-specific implementation exists."""
@@ -728,6 +716,16 @@ class SuperOperationBase(ProtocolOperation):
     def __init__(self, name: str | None = None) -> None:
         super().__init__(name=name)
         self.operations: list[ProtocolOperation] = []
+
+    @property
+    def sweep(self) -> Sweep:
+        """The sweeps of all sub-operations, appended in order."""
+        self._validate_operations()
+        sweeps = [op.sweep for op in self.operations]
+        combined = sweeps.pop(0)
+        for s in sweeps:
+            combined = combined + s
+        return combined
 
     def _validate_operations(self) -> None:
         """Validate that operations list contains only ProtocolOperation instances"""

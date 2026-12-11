@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from typing import Any, cast
 
 import matplotlib.pyplot as plt
@@ -11,7 +10,6 @@ from labcore.analysis.fitfuncs.generic import Cosine
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement import Sweep
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.protocols.base import CheckResult, ProtocolOperation
 from labcore.testing.protocol_dummy.parameters import (
     CosineAmplitude,
@@ -55,7 +53,7 @@ class CosineOperation(ProtocolOperation):
         self.fit_result: FitResult | None = None
         self.snr: float | None = None
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self) -> Sweep:
         """
         Creates fake data that looks like a Cosine with noise using a sweep.
         Model: A * cos(2*pi*f*x + phi) + of
@@ -83,12 +81,7 @@ class CosineOperation(ProtocolOperation):
 
         sweep = Sweep(x_values, measure_cosine)
 
-        # Run and save the sweep
-        logger.debug("Sweep created, running measurement")
-        loc, data_array = run_and_save_sweep(sweep, "data", self.name)
-        logger.info(f"Measurement complete, data saved to {loc}")
-
-        return Path(loc)
+        return sweep
 
     def _load_data_dummy(self) -> None:
         """Load the generated fake data"""

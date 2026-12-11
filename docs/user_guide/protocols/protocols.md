@@ -193,6 +193,10 @@ Two things to keep in mind:
 - Conditions are not allowed inside a super-operation. Use a regular
   branch if you need branching at that level.
 
+A super-operation's `sweep` property returns its sub-operations' sweeps
+appended in order, so you can run or nest the whole group as one sweep
+(see {doc}`operations`).
+
 The dummy package ships
 [`DummySuperOperation`](https://github.com/toolsforexperiments/labcore/blob/main/src/labcore/testing/protocol_dummy/dummy_protocol.py)
 as a runnable reference.
