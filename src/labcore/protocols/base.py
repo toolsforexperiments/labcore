@@ -812,7 +812,7 @@ class ProtocolBase:
 
         # HTML file the report is written to.
         self.report_path = (
-            report_path if report_path is not None else Path(f"{self.name}_report.html")
+            report_path if report_path == Path("") else Path(f"{self.name}_report.html")
         )
 
         # Don't run if the user didn't select a platform
