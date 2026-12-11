@@ -173,6 +173,31 @@ The same convention applies everywhere on this page (`_register_outputs`,
 `_register_success_update`, `_measure_*`, `_load_data_*`, `_analyze_*`, …).
 :::
 
+## Naming saved data
+
+Measurement hooks pass a name to `run_and_save_sweep`, which uses it as the
+last part of the data folder:
+
+```
+<data_dir>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>/data.ddh5
+```
+
+That name is `self.name`, which defaults to the class name:
+
+```python
+def _measure_dummy(self) -> Path:
+    loc, _ = run_and_save_sweep(sweep, "data", self.name)
+    return Path(loc)
+```
+
+To use a different name, pass it when you create the operation,
+`MyOperation(..., name="my_name")`. Your operation's `__init__` must pass
+`name` on to `super().__init__(name=name)` for this to work. The name is
+also used in report headings and logs.
+
+Operations that save more than one dataset add a suffix, e.g.
+`f"{self.name}_ground"` and `f"{self.name}_excited"`.
+
 ## Correcting itself
 
 ### Checks: assessing the result

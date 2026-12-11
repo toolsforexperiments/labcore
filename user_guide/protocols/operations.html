@@ -624,6 +624,26 @@ The same convention applies everywhere on this page (<code class="docutils liter
 <code class="docutils literal notranslate"><span class="pre">_register_success_update</span></code>, <code class="docutils literal notranslate"><span class="pre">_measure_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_load_data_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_analyze_*</span></code>, …).</p>
 </div>
 </section>
+<section id="naming-saved-data">
+<h2>Naming saved data<a class="headerlink" href="#naming-saved-data" title="Link to this heading">#</a></h2>
+<p>Measurement hooks pass a name to <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>, which uses it as the
+last part of the data folder:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">&lt;</span><span class="n">data_dir</span><span class="o">&gt;/</span><span class="n">YYYY</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">DD</span><span class="o">/</span><span class="n">YYYY</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">DDTHHMMSS_</span><span class="o">&lt;</span><span class="n">ID</span><span class="o">&gt;-&lt;</span><span class="n">name</span><span class="o">&gt;/</span><span class="n">data</span><span class="o">.</span><span class="n">ddh5</span>
+</pre></div>
+</div>
+<p>That name is <code class="docutils literal notranslate"><span class="pre">self.name</span></code>, which defaults to the class name:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">_measure_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+    <span class="n">loc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">run_and_save_sweep</span><span class="p">(</span><span class="n">sweep</span><span class="p">,</span> <span class="s2">&quot;data&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">loc</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>To use a different name, pass it when you create the operation,
+<code class="docutils literal notranslate"><span class="pre">MyOperation(...,</span> <span class="pre">name=&quot;my_name&quot;)</span></code>. Your operation’s <code class="docutils literal notranslate"><span class="pre">__init__</span></code> must pass
+<code class="docutils literal notranslate"><span class="pre">name</span></code> on to <code class="docutils literal notranslate"><span class="pre">super().__init__(name=name)</span></code> for this to work. The name is
+also used in report headings and logs.</p>
+<p>Operations that save more than one dataset add a suffix, e.g.
+<code class="docutils literal notranslate"><span class="pre">f&quot;{self.name}_ground&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">f&quot;{self.name}_excited&quot;</span></code>.</p>
+</section>
 <section id="correcting-itself">
 <h2>Correcting itself<a class="headerlink" href="#correcting-itself" title="Link to this heading">#</a></h2>
 <section id="checks-assessing-the-result">
@@ -1005,6 +1025,7 @@ them.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#registering-inputs-outputs-and-platform-code">Registering inputs, outputs, and platform code</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#naming-saved-data">Naming saved data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#correcting-itself">Correcting itself</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#checks-assessing-the-result">Checks: assessing the result</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#corrections-doing-something-between-retries">Corrections: doing something between retries</a><ul class="nav section-nav flex-column">

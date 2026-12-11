@@ -509,7 +509,7 @@ from <code class="docutils literal notranslate"><span class="pre">CQEDToolbox</s
 
 <span class="k">class</span><span class="w"> </span><span class="nc">QubitTuneup</span><span class="p">(</span><span class="n">ProtocolBase</span><span class="p">):</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">report_path</span><span class="p">:</span> <span class="n">Path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;.&quot;</span><span class="p">)):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">params</span><span class="p">,</span> <span class="n">report_path</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">report_path</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">root_branch</span> <span class="o">=</span> <span class="n">BranchBase</span><span class="p">(</span><span class="s2">&quot;QubitTuneup&quot;</span><span class="p">)</span>
@@ -540,7 +540,7 @@ parameter-manager proxy on real hardware; <code class="docutils literal notransl
 so you can chain.</p></li>
 </ul>
 <p>To run it:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">qt</span> <span class="o">=</span> <span class="n">QubitTuneup</span><span class="p">(</span><span class="n">params</span><span class="o">=</span><span class="n">my_proxy</span><span class="p">,</span> <span class="n">report_path</span><span class="o">=</span><span class="n">Path</span><span class="p">(</span><span class="s2">&quot;./reports&quot;</span><span class="p">))</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">qt</span> <span class="o">=</span> <span class="n">QubitTuneup</span><span class="p">(</span><span class="n">params</span><span class="o">=</span><span class="n">my_proxy</span><span class="p">,</span> <span class="n">report_path</span><span class="o">=</span><span class="n">Path</span><span class="p">(</span><span class="s2">&quot;./reports/qubit_tuneup.html&quot;</span><span class="p">))</span>
 <span class="n">qt</span><span class="o">.</span><span class="n">execute</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -571,10 +571,9 @@ that includes everything that ran up to the failure.</p>
 <section id="the-protocol-report">
 <h2>The protocol report<a class="headerlink" href="#the-protocol-report" title="Link to this heading">#</a></h2>
 <p>At the end of <code class="docutils literal notranslate"><span class="pre">execute()</span></code>, the protocol writes a self-contained HTML
-report to:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">&lt;</span><span class="n">report_path</span><span class="o">&gt;/&lt;</span><span class="n">ProtocolName</span><span class="o">&gt;</span><span class="n">_report</span><span class="o">/</span>
-</pre></div>
-</div>
+report to <code class="docutils literal notranslate"><span class="pre">report_path</span></code>. If you don’t pass <code class="docutils literal notranslate"><span class="pre">report_path</span></code>, it defaults to
+<code class="docutils literal notranslate"><span class="pre">&lt;ProtocolName&gt;_report.html</span></code> in the current directory. Missing parent
+folders are created.</p>
 <p>The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
 find:</p>
@@ -590,9 +589,8 @@ emailable)</p></li>
 <img alt="A QubitTuneup protocol report" class="align-center" src="../../_images/qubit_tuneup_report.png" />
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Re-running a protocol <strong>overwrites</strong> the previous report directory. Copy
-or rename <code class="docutils literal notranslate"><span class="pre">&lt;report_path&gt;/&lt;ProtocolName&gt;_report</span></code> before re-running if you
-want to keep a prior run.</p>
+<p>Re-running a protocol <strong>overwrites</strong> the file at <code class="docutils literal notranslate"><span class="pre">report_path</span></code>. Pass a
+different <code class="docutils literal notranslate"><span class="pre">report_path</span></code> if you want to keep an earlier report.</p>
 </div>
 </section>
 <section id="super-operations-a-retry-boundary-around-several-operations">
