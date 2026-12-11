@@ -8,31 +8,60 @@ dynamic.
 
 This page assumes you have read {doc}`parameters` and {doc}`operations`.
 
-## Picking a platform
+## Configuring protocols
 
-Call {py:func}`select_platform <labcore.protocols.select_platform>` once
+Call {py:func}`configure_protocols <labcore.protocols.configure_protocols>` once
 at the top of your script or notebook, before instantiating any
 {py:class}`ProtocolBase <labcore.protocols.base.ProtocolBase>`:
 
 ```python
-from labcore.protocols import select_platform
+from labcore.protocols import configure_protocols
 
-select_platform("DUMMY")     # in-memory, for tests and examples
+configure_protocols(platform="DUMMY")  # in-memory, for tests and examples
 # or
-select_platform("QICK")      # real RFSoC hardware
+configure_protocols(platform="QICK")   # real RFSoC hardware
 # or
-select_platform("OPX")       # Quantum Machines OPX
+configure_protocols(platform="OPX")    # Quantum Machines OPX
 ```
 
 This is the global signal that tells parameters and operations which
 platform-specific getter/setter to dispatch to. Instantiating a protocol
 without first calling
-{py:func}`select_platform <labcore.protocols.select_platform>` raises
+{py:func}`configure_protocols <labcore.protocols.configure_protocols>` raises
 `ValueError("Please choose a platform")`.
 
 You only need to call this once per process. A notebook running
 exploratory operations, a script running a full protocol, and a unit test
 all pick their own platform at startup and stick with it.
+
+### Where measurement data goes
+
+`configure_protocols` also sets how `measure()` runs and saves each
+operation's sweep. Both settings are optional; leaving one out keeps its
+current value.
+
+- `data_dir` — the folder data is saved under. The default is the current
+  directory.
+- `runner` — the function that runs and saves a sweep. It is called as
+  `runner(sweep, data_dir, name)` and must return the folder the data was
+  saved to (a `Path`); that becomes the operation's `data_loc`. The
+  default runs labcore's `run_and_save_sweep`.
+
+```python
+from pathlib import Path
+
+def my_runner(sweep, data_dir, name) -> Path:
+    # e.g. run on a remote server, add metadata, ...
+    ...
+
+configure_protocols(platform="QICK", runner=my_runner, data_dir="data")
+```
+
+:::{note}
+Change these settings only through `configure_protocols`. Assigning to a
+name you imported, e.g. `from labcore.protocols.base import DATADIR` and
+then `DATADIR = "data"`, does not change what `measure()` uses.
+:::
 
 ## A simple protocol — the flat case
 
@@ -56,8 +85,8 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_path: Path | None = None):
-        super().__init__(report_path)
+    def __init__(self, params, report_dir: Path = Path("protocol_report")):
+        super().__init__(report_dir)
 
         self.root_branch = BranchBase("QubitTuneup")
         self.root_branch.extend([
@@ -89,7 +118,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_path=Path("./reports/qubit_tuneup.html"))
+qt = QubitTuneup(params=my_proxy, report_dir=Path("./protocol_report"))
 qt.execute()
 ```
 
@@ -122,9 +151,16 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report to `report_path`. If you don't pass `report_path`, it defaults to
-`<ProtocolName>_report.html` in the current directory. Missing parent
-folders are created.
+report into a new folder under `report_dir` (default `protocol_report`),
+named with the same standard as measurement data:
+
+```
+<report_dir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<ProtocolName>/<ProtocolName>_report.html
+```
+
+`ID` is the first 8 characters of a UUID, so every run gets its own folder
+and re-running a protocol never overwrites an earlier report. After
+`execute()`, `protocol.report_path` points to the report that was written.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
@@ -142,11 +178,6 @@ find:
 :alt: A QubitTuneup protocol report
 :align: center
 ```
-
-:::{warning}
-Re-running a protocol **overwrites** the file at `report_path`. Pass a
-different `report_path` if you want to keep an earlier report.
-:::
 
 ## Super-operations: a retry boundary around several operations
 
@@ -192,6 +223,10 @@ Two things to keep in mind:
   only sees the aggregate when its `evaluate` and `correct` run.
 - Conditions are not allowed inside a super-operation. Use a regular
   branch if you need branching at that level.
+
+A super-operation's `sweep` property returns its sub-operations' sweeps
+appended in order, so you can run or nest the whole group as one sweep
+(see {doc}`operations`).
 
 The dummy package ships
 [`DummySuperOperation`](https://github.com/toolsforexperiments/labcore/blob/main/src/labcore/testing/protocol_dummy/dummy_protocol.py)

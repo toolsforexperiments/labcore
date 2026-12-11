@@ -5,7 +5,7 @@ These tests exercise real curve fitting, SNR-based success/retry/failure logic,
 and parameter flow between operations — as opposed to the structural unit tests in
 test_protocols.py which use stub operations.
 
-All tests that run _measure_dummy (which calls run_and_save_sweep with a relative
+All tests that run measure() (which calls run_and_save_sweep with a relative
 "data" path) use monkeypatch.chdir(tmp_path) so that HDF5 files land under the
 pytest-supplied temporary directory.
 """
@@ -18,7 +18,6 @@ import pytest
 import labcore.protocols.base as proto_base
 import labcore.testing.protocol_dummy.dummy_protocol as _dp_module
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import Sweep
 from labcore.protocols.base import (
     BranchBase,
@@ -52,12 +51,12 @@ def dummy_platform():
 # ---------------------------------------------------------------------------
 
 
-def make_protocol(ops, report_path):
+def make_protocol(ops, report_dir):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
         def __init__(self):
-            super().__init__(report_path=report_path)
+            super().__init__(report_dir=report_dir)
             branch = BranchBase("root")
             for op in ops:
                 branch.append(op)
@@ -76,7 +75,7 @@ class TestGaussianFitWithRetry:
         monkeypatch.chdir(tmp_path)
 
         op = GaussianOperation()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -104,7 +103,7 @@ class TestExponentialFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = ExponentialOperation()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -127,7 +126,7 @@ class TestExponentialDecayFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = ExponentialDecayOperation()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -149,7 +148,7 @@ class TestLinearFitSuccess:
         monkeypatch.chdir(tmp_path)
 
         op = LinearOperation()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -172,9 +171,7 @@ class TestCosineAndLinearParameterFlow:
 
         cosine_op = CosineOperation()
         linear_op = LinearOperation()
-        proto = make_protocol(
-            [cosine_op, linear_op], report_path=tmp_path / "report.html"
-        )
+        proto = make_protocol([cosine_op, linear_op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -198,7 +195,7 @@ class TestDummySuperOperationRetries:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", True)
 
-        proto = DummyProtocol(report_path=tmp_path / "report.html")
+        proto = DummyProtocol(report_dir=tmp_path)
         proto.execute()
 
         # DummySuperOperation is the second item in the main branch
@@ -218,7 +215,7 @@ class TestConditionRoutingInFullProtocol:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", True)
 
-        proto = DummyProtocol(report_path=tmp_path / "report.html")
+        proto = DummyProtocol(report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -231,7 +228,7 @@ class TestConditionRoutingInFullProtocol:
         monkeypatch.setattr(_dp_module, "USE_BRANCH_A", False)
         monkeypatch.setattr(_dp_module, "USE_BRANCH_C", True)
 
-        proto = DummyProtocol(report_path=tmp_path / "report.html")
+        proto = DummyProtocol(report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -245,9 +242,9 @@ class TestConditionRoutingInFullProtocol:
 
 
 class _NoisyGaussian(GaussianOperation):
-    """Override _measure_dummy to produce nearly pure noise (no signal)."""
+    """Override _build_sweep_dummy to produce nearly pure noise (no signal)."""
 
-    def _measure_dummy(self):
+    def _build_sweep_dummy(self):
         x_values = np.linspace(-10, 10, 100)
 
         @recording(independent("x"), dependent("y"))
@@ -255,9 +252,7 @@ class _NoisyGaussian(GaussianOperation):
             # Tiny signal swamped by large noise → SNR << threshold
             return x_val, np.random.normal(0, 50.0)
 
-        sweep = Sweep(x_values, measure)
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        return loc
+        return Sweep(x_values, measure)
 
 
 class TestFailureOnBadData:
@@ -267,7 +262,7 @@ class TestFailureOnBadData:
 
         op = _NoisyGaussian()
         op.max_attempts = 1  # don't retry — fail fast
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is False

@@ -8,6 +8,7 @@ parameter optimization lifecycle (success/retry/failure).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import numpy as np
 import pytest
 
 import labcore.protocols.base as proto_base
+from labcore.measurement import sweep_parameter
 from labcore.protocols.base import (
     BranchBase,
     CheckResult,
@@ -29,6 +31,7 @@ from labcore.protocols.base import (
     ProtocolOperation,
     ProtocolParameterBase,
     SuperOperationBase,
+    configure_protocols,
 )
 
 # ---------------------------------------------------------------------------
@@ -74,7 +77,7 @@ def make_simple_op(
     log = call_log if call_log is not None else []
 
     class _Op(ProtocolOperation):
-        def _measure_dummy(self):
+        def measure(self):
             log.append("measure")
             return Path(".")
 
@@ -91,18 +94,101 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_path: Path | None = None):
+def make_protocol(ops, report_dir: Path = Path("protocol_report")):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
         def __init__(self):
-            super().__init__(report_path=report_path)
+            super().__init__(report_dir=report_dir)
             branch = BranchBase("root")
             for op in ops:
                 branch.append(op)
             self.root_branch = branch
 
     return _Proto()
+
+
+# ===========================================================================
+# 0. configure_protocols
+# ===========================================================================
+
+
+class TestConfigureProtocols:
+    @pytest.fixture(autouse=True)
+    def restore_settings(self, monkeypatch):
+        # monkeypatch restores the module settings after each test.
+        for name in ("PLATFORMTYPE", "RUNNER_FUNCTION", "DATADIR"):
+            monkeypatch.setattr(proto_base, name, getattr(proto_base, name))
+
+    def _make_op(self, built: list):
+        class _Op(ProtocolOperation):
+            def _build_sweep_dummy(self):
+                sweep = sweep_parameter("x", [1, 2])
+                built.append(sweep)
+                return sweep
+
+        return _Op(name="my_op")
+
+    @pytest.mark.parametrize("platform", ["qick", "OPX", PlatformTypes.DUMMY])
+    def test_sets_platform_from_enum_or_case_insensitive_string(self, platform):
+        configure_protocols(platform)
+        expected = (
+            platform
+            if isinstance(platform, PlatformTypes)
+            else PlatformTypes[platform.upper()]
+        )
+        assert proto_base.PLATFORMTYPE == expected
+
+    def test_unknown_platform_raises(self):
+        with pytest.raises(ValueError, match="Unknown platform"):
+            configure_protocols("nope")
+
+    def test_sets_runner_and_data_dir(self, tmp_path):
+        def runner(sweep, data_dir, name):
+            return tmp_path
+
+        configure_protocols("dummy", runner=runner, data_dir="somewhere")
+        assert proto_base.RUNNER_FUNCTION is runner
+        assert proto_base.DATADIR == "somewhere"
+
+    def test_omitted_settings_keep_current_values(self, tmp_path):
+        def runner(sweep, data_dir, name):
+            return tmp_path
+
+        configure_protocols("dummy", runner=runner, data_dir="somewhere")
+        configure_protocols("qick")
+        assert proto_base.PLATFORMTYPE == PlatformTypes.QICK
+        assert proto_base.RUNNER_FUNCTION is runner
+        assert proto_base.DATADIR == "somewhere"
+
+    def test_measure_uses_configured_runner_and_data_dir(self, tmp_path):
+        calls = []
+
+        def runner(sweep, data_dir, name):
+            calls.append((sweep, data_dir, name))
+            return tmp_path / "saved"
+
+        configure_protocols("dummy", runner=runner, data_dir="my_data")
+        built: list = []
+        op = self._make_op(built)
+
+        loc = op.measure()
+
+        assert calls == [(built[0], "my_data", "my_op")]
+        assert loc == tmp_path / "saved"
+        assert op.data_loc == loc
+
+    def test_default_runner_saves_under_data_dir(self, tmp_path):
+        data_dir = tmp_path / "data"
+        configure_protocols("dummy", data_dir=data_dir)
+        op = self._make_op([])
+
+        loc = op.measure()
+
+        assert isinstance(loc, Path)
+        assert loc.is_relative_to(data_dir)
+        assert loc.name.endswith("-my_op")
+        assert (loc / "data.ddh5").exists()
 
 
 # ===========================================================================
@@ -250,6 +336,85 @@ class TestProtocolOperation:
 
         assert calls == []
 
+    @pytest.mark.parametrize(
+        ("platform", "expected"),
+        [
+            (PlatformTypes.QICK, "qick"),
+            (PlatformTypes.OPX, "opx"),
+            (PlatformTypes.DUMMY, "dummy"),
+        ],
+    )
+    def test_sweep_dispatches_to_platform_implementation(self, platform, expected):
+        class _Op(ProtocolOperation):
+            def _build_sweep_qick(self):
+                return "qick"
+
+            def _build_sweep_opx(self):
+                return "opx"
+
+            def _build_sweep_dummy(self):
+                return "dummy"
+
+        op = _Op()
+        op.platform_type = platform
+
+        assert op.sweep == expected
+
+    @pytest.mark.parametrize(
+        ("platform", "match"),
+        [
+            (PlatformTypes.QICK, "QICK sweep builder"),
+            (PlatformTypes.OPX, "OPX sweep builder"),
+            (PlatformTypes.DUMMY, "DUMMY sweep builder"),
+        ],
+    )
+    def test_sweep_raises_when_platform_not_implemented(self, platform, match):
+        op = ProtocolOperation()
+        op.platform_type = platform
+
+        with pytest.raises(NotImplementedError, match=match):
+            op.sweep
+
+    def test_sweep_does_not_measure(self):
+        calls = []
+
+        class _Op(ProtocolOperation):
+            def _build_sweep_dummy(self):
+                calls.append("build")
+                return "sweep"
+
+            def measure(self):
+                calls.append("measure")
+                return Path("data")
+
+        op = _Op()
+        op.platform_type = PlatformTypes.DUMMY
+
+        assert op.sweep == "sweep"
+        assert calls == ["build"]
+        assert op.data_loc is None
+
+    def test_measure_runs_sweep_and_saves_under_name(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+
+        class _Op(ProtocolOperation):
+            def _build_sweep_dummy(self):
+                return sweep_parameter("x", [1, 2, 3])
+
+        op = _Op(name="my_op")
+        op.platform_type = PlatformTypes.DUMMY
+        loc = op.measure()
+
+        assert op.data_loc == loc
+        assert loc.name.endswith("-my_op")
+        assert (tmp_path / loc / "data.ddh5").exists()
+
+    def test_measure_raises_when_platform_not_implemented(self):
+        op = ProtocolOperation()
+        op.platform_type = PlatformTypes.DUMMY
+        with pytest.raises(NotImplementedError, match="DUMMY sweep builder"):
+            op.measure()
+
     def test_name_defaults_to_class_name(self):
         class _Op(ProtocolOperation):
             pass
@@ -345,7 +510,7 @@ class TestSuperOperationBase:
             def execute(self) -> EvaluateResult:
                 raise RuntimeError("boom")
 
-            def _measure_dummy(self):
+            def measure(self):
                 pass
 
             def _load_data_dummy(self):
@@ -366,6 +531,28 @@ class TestSuperOperationBase:
         s = self._make_super([op])
         result = s.execute()
         assert result.status == OperationStatus.FAILURE
+
+    def test_sweep_appends_sub_op_sweeps_in_order(self):
+        def make_op(name, values):
+            class _Op(ProtocolOperation):
+                def _build_sweep_dummy(self):
+                    return sweep_parameter(name, values)
+
+            op = _Op()
+            op.platform_type = PlatformTypes.DUMMY
+            return op
+
+        s = self._make_super(
+            [make_op("a", [1, 2]), make_op("b", [3]), make_op("c", [4, 5])]
+        )
+        records = list(s.sweep)
+        assert [r.get("a") or r.get("b") or r.get("c") for r in records] == [
+            1,
+            2,
+            3,
+            4,
+            5,
+        ]
 
     def test_execute_calls_evaluate_at_end(self):
         called = []
@@ -475,25 +662,43 @@ class TestProtocolBase:
 
     def test_execute_success(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
         assert proto.success is True
 
     def test_execute_failure_stops_protocol(self, tmp_path):
         op1, _ = make_simple_op(status=OperationStatus.FAILURE)
         op2, log2 = make_simple_op()
-        proto = make_protocol([op1, op2], report_path=tmp_path / "report.html")
+        proto = make_protocol([op1, op2], report_dir=tmp_path)
         proto.execute()
         assert proto.success is False
         assert "evaluate" not in log2  # second op never ran
 
     def test_execute_generates_html_report(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        report_path = tmp_path / "sub" / "report.html"
-        proto = make_protocol([op], report_path=report_path)
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
-        assert report_path.exists()
-        assert list(tmp_path.rglob("*.html")) == [report_path]
+        report = proto.report_path
+        assert report.exists()
+        assert list(tmp_path.rglob("*.html")) == [report]
+        # <base>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>/<name>_report.html
+        assert report.name == f"{proto.name}_report.html"
+        assert report.parent.parent.parent == tmp_path
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", report.parent.parent.name)
+        assert re.fullmatch(
+            rf"\d{{4}}-\d{{2}}-\d{{2}}T\d{{6}}_[0-9a-f]{{8}}-{proto.name}",
+            report.parent.name,
+        )
+
+    def test_repeated_execute_does_not_overwrite_report(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        proto = make_protocol([op], report_dir=tmp_path)
+        proto.execute()
+        first = proto.report_path
+        proto.execute()
+        second = proto.report_path
+        assert first != second
+        assert first.exists() and second.exists()
 
 
 # ===========================================================================
@@ -522,7 +727,7 @@ class TestParameterOptimizationLifecycle:
                 super().__init__()
                 self._register_outputs(result=_OutParam(params=None))
 
-            def _measure_dummy(self):
+            def measure(self):
                 return Path(".")
 
             def _load_data_dummy(self):
@@ -541,7 +746,7 @@ class TestParameterOptimizationLifecycle:
                 return EvaluateResult(OperationStatus.SUCCESS)
 
         op = _Op()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -555,7 +760,7 @@ class TestParameterOptimizationLifecycle:
         attempt = {"count": 0}
 
         class _Op(ProtocolOperation):
-            def _measure_dummy(self):
+            def measure(self):
                 return Path(".")
 
             def _load_data_dummy(self):
@@ -572,7 +777,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 3
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -582,7 +787,7 @@ class TestParameterOptimizationLifecycle:
         """Operation always returns RETRY → exhausts max_attempts → protocol fails."""
 
         class _Op(ProtocolOperation):
-            def _measure_dummy(self):
+            def measure(self):
                 return Path(".")
 
             def _load_data_dummy(self):
@@ -596,7 +801,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 2
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is False
@@ -612,7 +817,7 @@ def make_op_with_check(status: OperationStatus, check_name: str = "test_check"):
     """Return an operation whose evaluate() returns a single named check result."""
 
     class _Op(ProtocolOperation):
-        def _measure_dummy(self):
+        def measure(self):
             return Path(".")
 
         def _load_data_dummy(self):
@@ -690,7 +895,7 @@ def make_op_with_failing_check(check_name: str = "test_check"):
     """Operation whose evaluate() always returns RETRY with a single failed check."""
 
     class _Op(ProtocolOperation):
-        def _measure_dummy(self):
+        def measure(self):
             return Path(".")
 
         def _load_data_dummy(self):
@@ -776,7 +981,7 @@ def make_op_with_registered_checks(passing: dict[str, bool]):
                     lambda p=should_pass, n=name: CheckResult(n, p, f"stub:{p}"),
                 )
 
-        def _measure_dummy(self):
+        def measure(self):
             return Path(".")
 
         def _load_data_dummy(self):
@@ -871,5 +1076,5 @@ class TestCorrectionParameter:
         """CorrectionParameter should be checked in verify_all_parameters()."""
         op, _ = make_simple_op()
         op._register_correction_params(win=make_correction_param())
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         assert proto.verify_all_parameters() is True

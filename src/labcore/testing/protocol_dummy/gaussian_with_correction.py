@@ -21,7 +21,6 @@ correct() escalates the status to FAILURE and the protocol stops.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import Any, cast
 
 import matplotlib.pyplot as plt
@@ -32,7 +31,6 @@ from labcore.analysis.fit import FitResult
 from labcore.analysis.fitfuncs.generic import Gaussian
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import Sweep
 from labcore.protocols.base import (
     CheckResult,
@@ -156,7 +154,7 @@ class GaussianWithCorrectionOperation(ProtocolOperation):
 
     # ------------------------------------------------------- platform-specific
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self) -> Sweep:
         true_amplitude = 10.0
         true_center = 0.5
         true_sigma = 2.0
@@ -171,10 +169,7 @@ class GaussianWithCorrectionOperation(ProtocolOperation):
             )
             return x_val, y_clean + np.random.normal(0, noise_std)
 
-        loc, _ = run_and_save_sweep(
-            Sweep(x_values, measure_gaussian), "data", self.name
-        )
-        return Path(loc)
+        return Sweep(x_values, measure_gaussian)
 
     def _load_data_dummy(self) -> None:
         assert self.data_loc is not None
