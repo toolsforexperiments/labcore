@@ -6,16 +6,24 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 from typing import Any, Callable, ClassVar
+from typing import Protocol as NativePythonProtocol
 
 import markdown
 import numpy as np
 from numpy.typing import ArrayLike
+
+from labcore.measurement import Sweep
+from labcore.measurement.storage import run_and_save_sweep
 
 logger = logging.getLogger(__name__)
 
 
 def serialize_fit_params(params: Any) -> dict[str, dict[str, float | None]]:
     return {n: dict(value=v.value, error=v.stderr) for n, v in params.items()}
+
+
+class SweepRunner(NativePythonProtocol):
+    def __call__(self, sweep: Sweep, data_dir: str | Path, name: str) -> Path: ...
 
 
 class PlatformTypes(Enum):
@@ -27,14 +35,37 @@ class PlatformTypes(Enum):
 PLATFORMTYPE: PlatformTypes | None = None
 
 
-def select_platform(platform: PlatformTypes | str) -> None:
-    """Select the hardware platform for subsequent protocol execution.
+def _run_and_save(sweep: Sweep, data_dir: str | Path, name: str) -> Path:
+    """Default ``SweepRunner``: run ``sweep`` and save it with ``run_and_save_sweep``."""
+    loc, _ = run_and_save_sweep(sweep, str(data_dir), name)
+    return Path(loc)
+
+
+RUNNER_FUNCTION: SweepRunner = _run_and_save
+DATADIR: str | Path = "."
+
+
+def configure_protocols(
+    platform: PlatformTypes | str,
+    *,
+    runner: SweepRunner | None = None,
+    data_dir: str | Path | None = None,
+) -> None:
+    """Configure how protocols run.
 
     Must be called once before instantiating any ``ProtocolBase`` subclass.
-    Accepts either a ``PlatformTypes`` member or its name as a string
-    (case-insensitive).
+
+    Args:
+        platform: Hardware platform. A ``PlatformTypes`` member or its name as
+            a string (case-insensitive).
+        runner: Function that ``ProtocolOperation.measure()`` uses to run and
+            save a sweep. Called as ``runner(sweep, data_dir, name)`` and must
+            return the folder the data was saved to. Left unchanged if not
+            given; the default runs ``run_and_save_sweep``.
+        data_dir: Folder passed to ``runner``. Left unchanged if not given;
+            the default is the current directory.
     """
-    global PLATFORMTYPE
+    global PLATFORMTYPE, RUNNER_FUNCTION, DATADIR
     if isinstance(platform, str):
         try:
             platform = PlatformTypes[platform.upper()]
@@ -44,6 +75,10 @@ def select_platform(platform: PlatformTypes | str) -> None:
                 f"Unknown platform {platform!r}. Valid options: {valid}."
             ) from err
     PLATFORMTYPE = platform
+    if runner is not None:
+        RUNNER_FUNCTION = runner
+    if data_dir is not None:
+        DATADIR = data_dir
 
 
 @dataclass
@@ -409,14 +444,36 @@ class ProtocolOperation:
                         return c
         return None
 
-    def _measure_qick(self) -> Path:
-        raise NotImplementedError("QICK measurement not implemented")
+    def _build_sweep_qick(self) -> Sweep:
+        raise NotImplementedError("QICK sweep builder not implemented")
 
-    def _measure_opx(self) -> Path:
-        raise NotImplementedError("OPX measurement not implemented")
+    def _build_sweep_opx(self) -> Sweep:
+        raise NotImplementedError("OPX sweep builder not implemented")
 
-    def _measure_dummy(self) -> Path:
-        raise NotImplementedError("DUMMY measurement not implemented")
+    def _build_sweep_dummy(self) -> Sweep:
+        raise NotImplementedError("DUMMY sweep builder not implemented")
+
+    @property
+    def sweep(self) -> Sweep:
+        """This operation's measurement sweep, not run or saved.
+
+        Dispatches to ``_build_sweep_qick`` / ``_build_sweep_opx`` /
+        ``_build_sweep_dummy``, so each access builds a new sweep. It can be
+        nested in a larger measurement, e.g.
+        ``sweep_parameter(flux, values) @ op.sweep``.
+
+        Unlike ``measure()``, nothing is saved, and parameter set-up that an
+        operation does in an overridden ``measure()`` is skipped. The caller
+        is responsible for the parameter state while the sweep runs.
+        """
+        match self.platform_type:
+            case PlatformTypes.QICK:
+                return self._build_sweep_qick()
+            case PlatformTypes.OPX:
+                return self._build_sweep_opx()
+            case PlatformTypes.DUMMY:
+                return self._build_sweep_dummy()
+        raise NotImplementedError(f"Platform type {self.platform_type} not implemented")
 
     # TODO: How do we verify directionality in the information with datasets that are 2D or bigger.
     #  e.i.: How do we know which independent is store in which axis? This needs to be standardized for each measurement
@@ -458,20 +515,17 @@ class ProtocolOperation:
             return False
 
     def measure(self) -> Path:
-        match self.platform_type:
-            case PlatformTypes.QICK:
-                loc = self._measure_qick()
-                self.data_loc = loc
-                return loc
-            case PlatformTypes.OPX:
-                loc = self._measure_opx()
-                self.data_loc = loc
-                return loc
-            case PlatformTypes.DUMMY:
-                loc = self._measure_dummy()
-                self.data_loc = loc
-                return loc
-        raise NotImplementedError(f"Platform type {self.platform_type} not implemented")
+        """Run ``self.sweep`` with the configured runner and save it under
+        the configured data directory, named ``self.name``.
+
+        The runner and directory are set with ``configure_protocols``; by
+        default the sweep is saved with ``run_and_save_sweep`` in the current
+        directory. Sets and returns ``data_loc``. Override this (and call
+        ``super().measure()``) to set parameters before the run or restore
+        them afterwards.
+        """
+        self.data_loc = RUNNER_FUNCTION(self.sweep, DATADIR, self.name)
+        return self.data_loc
 
     def _analyze_default(self) -> None:
         """Analyze loaded data when no platform-specific implementation exists."""
@@ -696,6 +750,16 @@ class SuperOperationBase(ProtocolOperation):
     def __init__(self, name: str | None = None) -> None:
         super().__init__(name=name)
         self.operations: list[ProtocolOperation] = []
+
+    @property
+    def sweep(self) -> Sweep:
+        """The sweeps of all sub-operations, appended in order."""
+        self._validate_operations()
+        sweeps = [op.sweep for op in self.operations]
+        combined = sweeps.pop(0)
+        for s in sweeps:
+            combined = combined + s
+        return combined
 
     def _validate_operations(self) -> None:
         """Validate that operations list contains only ProtocolOperation instances"""
