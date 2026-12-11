@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import base64
-import datetime
 import logging
-import uuid
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
@@ -312,11 +310,7 @@ class ProtocolOperation:
     def __init__(self, name: str | None = None) -> None:
         global PLATFORMTYPE
 
-        self.name = self.__class__.__name__
-
-        # User override for the name data is saved under (see ``file_name``).
-        # ``None`` means use ``_default_data_name()``.
-        self.data_name: str | None = name
+        self.name = name if name is not None else self.__class__.__name__
 
         self.platform_type: PlatformTypes | None = PLATFORMTYPE
         self.data_loc: Path | None = None
@@ -344,27 +338,6 @@ class ProtocolOperation:
         self._registered_checks: list[_RegisteredCheck] = []
         self._registered_success_updates: list[_RegisteredSuccessUpdate] = []
         self.correction_params: dict[str, CorrectionParameter] = {}
-
-    def _default_data_name(self) -> str:
-        """Name used for saved data when no override is set.
-
-        Subclasses can override this, e.g. to prefix the active qubit. It is called
-        at save time, so it can read state that changes between runs.
-        """
-        return self.name
-
-    def file_name(self, suffix: str = "") -> str:
-        """Name to save measurement data under, e.g. the ``name`` argument of
-        ``run_and_save_sweep``.
-
-        Uses ``data_name`` if set (from the constructor or ``execute(name=...)``),
-        otherwise ``_default_data_name()``. ``suffix`` is appended verbatim, for
-        operations that save more than one dataset (e.g. ``"_ground"``).
-        """
-        base = (
-            self.data_name if self.data_name is not None else self._default_data_name()
-        )
-        return f"{base}{suffix}"
 
     def _register_inputs(self, **kwargs: ProtocolParameterBase) -> None:
         """Register input parameters as both attributes and in the dictionary"""
@@ -692,21 +665,14 @@ class ProtocolOperation:
 
         return result
 
-    def execute(self, name: str | None = None) -> EvaluateResult:
+    def execute(self) -> EvaluateResult:
         """
         Execute the full operation workflow: measure -> load_data -> analyze -> evaluate -> correct.
-
-        Args:
-            name: Optional name to save data under. Replaces the default name
-                (see ``file_name``) and stays set for later runs, including retries.
 
         Returns:
             EvaluateResult from correct(), which may differ from evaluate()'s result
             (e.g. RETRY escalated to FAILURE when a correction is exhausted).
         """
-        if name is not None:
-            self.data_name = name
-
         self.improvements = []
         self.current_attempt += 1
         self.total_attempts_made += 1
@@ -779,23 +745,16 @@ class SuperOperationBase(ProtocolOperation):
                     f"Only ProtocolOperation instances are allowed."
                 )
 
-    def execute(self, name: str | None = None) -> EvaluateResult:
+    def execute(self) -> EvaluateResult:
         """
         Execute all sub-operations in sequence and aggregate their reports.
 
         This method overrides ProtocolOperation.execute() to iterate through
         all sub-operations instead of calling measure/load_data/analyze.
 
-        Args:
-            name: Accepted for signature compatibility. Sets this super-operation's
-                ``data_name`` only; sub-operations keep their own names.
-
         Returns:
             EvaluateResult from correct() after all sub-operations complete.
         """
-        if name is not None:
-            self.data_name = name
-
         self._validate_operations()
 
         self.current_attempt += 1
@@ -883,9 +842,10 @@ class ProtocolBase:
         # True for successful protocol execution, False for failure at some operation, None for un-ran protocol
         self.success: bool | None = None
 
-        self.report_path = report_path
-        # Set by _assemble_report() to the directory of the last generated report.
-        self.report_dir: Path | None = None
+        # HTML file the report is written to.
+        self.report_path = (
+            report_path if report_path is not None else Path(f"{self.name}_report.html")
+        )
 
         # Don't run if the user didn't select a platform
         if PLATFORMTYPE is None:
@@ -984,25 +944,9 @@ class ProtocolBase:
 
         return True
 
-    def _report_folder(self) -> Path:
-        """Return a new, unique report directory under ``report_path``.
-
-        Follows the same layout as data folders written by ``DDH5Writer``:
-        ``<report_path>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>_report``,
-        where ID is the first 8 characters of a UUID. Runs therefore never
-        overwrite each other and sort by time.
-        """
-        now = datetime.datetime.now().replace(microsecond=0)
-        ID = str(uuid.uuid1()).split("-")[0]
-        folder = f"{now.isoformat().replace(':', '')}_{ID}-{self.name}_report"
-        return Path(self.report_path, now.strftime("%Y-%m-%d"), folder)
-
     def _assemble_report(self) -> Path:
         """Generate HTML report from executed operations and conditions with embedded images"""
-        # Create report directory structure
-        report_dir = self._report_folder()
-        report_dir.mkdir(parents=True, exist_ok=True)
-        self.report_dir = report_dir
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Use the executed_items collected during execution
         if not hasattr(self, "executed_items"):
@@ -1309,12 +1253,11 @@ class ProtocolBase:
 """
 
         # Save HTML file
-        html_file = report_dir / f"{self.name}_report.html"
-        html_file.write_text(html_template)
+        self.report_path.write_text(html_template)
 
-        logger.info(f"Report generated: {html_file}")
+        logger.info(f"Report generated: {self.report_path}")
 
-        return html_file
+        return self.report_path
 
     def _execute_operation(self, op: ProtocolOperation) -> bool:
         """

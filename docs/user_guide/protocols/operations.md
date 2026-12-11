@@ -225,32 +225,21 @@ last part of the data folder:
 <data_dir>/YYYY-MM-DD/YYYY-MM-DDTHHMMSS_<ID>-<name>/data.ddh5
 ```
 
-Use `self.file_name()` for that name instead of `self.name`, so users can
-change it without editing the operation:
+That name is `self.name`, which defaults to the class name:
 
 ```python
 def _measure_dummy(self) -> Path:
-    loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+    loc, _ = run_and_save_sweep(sweep, "data", self.name)
     return Path(loc)
 ```
 
-Operations that save more than one dataset pass a suffix, e.g.
-`self.file_name("_ground")` and `self.file_name("_excited")`.
+To use a different name, pass it when you create the operation,
+`MyOperation(..., name="my_name")`. Your operation's `__init__` must pass
+`name` on to `super().__init__(name=name)` for this to work. The name is
+also used in report headings and logs.
 
-`file_name()` picks the name in this order:
-
-1. A name passed to `execute(name=...)`. It stays set for later runs,
-   including retries.
-2. A name passed to the constructor, `MyOperation(..., name=...)`. Pass
-   `name` on to `super().__init__(name=name)` in your operation's
-   `__init__` to support this.
-3. `_default_data_name()`, which returns the class name. Override it to
-   build a default from current state, e.g. to prefix the active qubit. It
-   is called at save time, not at construction.
-
-An override replaces the whole name; the suffix is still appended.
-`self.name` itself is not affected and keeps being used for report
-headings and logs.
+Operations that save more than one dataset add a suffix, e.g.
+`f"{self.name}_ground"` and `f"{self.name}_excited"`.
 
 ## Correcting itself
 
@@ -510,7 +499,7 @@ class MinimalGaussianFit(ProtocolOperation):
             y_clean = 10.0 * np.exp(-((xv - 0.5) ** 2) / 8.0)
             return xv, y_clean + np.random.normal(0, 0.3)
 
-        loc, _ = run_and_save_sweep(Sweep(x, measure), "data", self.file_name())
+        loc, _ = run_and_save_sweep(Sweep(x, measure), "data", self.name)
         return Path(loc)
 
     def _load_data_dummy(self) -> None:
