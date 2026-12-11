@@ -66,7 +66,7 @@ from labcore.testing.protocol_dummy.gaussian_with_correction import (
     GaussianWithCorrectionOperation,
 )
 
-configure_protocols("DUMMY")
+configure_protocols(platform="DUMMY")
 
 class HelloProtocol(ProtocolBase):
     def __init__(self):

@@ -92,7 +92,7 @@ construction time:
 ```python
 from labcore.protocols import configure_protocols
 
-configure_protocols("QICK")
+configure_protocols(platform="QICK")
 freq = QubitFrequency(params=my_instrument_server_proxy)
 
 freq()           # → 5.2e9   (reads via _qick_getter)

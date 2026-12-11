@@ -76,7 +76,7 @@ and returns the
 ```python
 from labcore.protocols import configure_protocols
 
-configure_protocols("DUMMY")
+configure_protocols(platform="DUMMY")
 
 op = MyOperation()
 result = op.execute()
@@ -519,7 +519,7 @@ class MinimalProtocol(ProtocolBase):
         self.root_branch.extend([MinimalGaussianFit()])
 
 
-configure_protocols("DUMMY")
+configure_protocols(platform="DUMMY")
 MinimalProtocol().execute()
 ```
 

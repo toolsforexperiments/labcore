@@ -17,11 +17,11 @@ at the top of your script or notebook, before instantiating any
 ```python
 from labcore.protocols import configure_protocols
 
-configure_protocols("DUMMY")     # in-memory, for tests and examples
+configure_protocols(platform="DUMMY")  # in-memory, for tests and examples
 # or
-configure_protocols("QICK")      # real RFSoC hardware
+configure_protocols(platform="QICK")   # real RFSoC hardware
 # or
-configure_protocols("OPX")       # Quantum Machines OPX
+configure_protocols(platform="OPX")    # Quantum Machines OPX
 ```
 
 This is the global signal that tells parameters and operations which
@@ -54,7 +54,7 @@ def my_runner(sweep, data_dir, name) -> Path:
     # e.g. run on a remote server, add metadata, ...
     ...
 
-configure_protocols("QICK", runner=my_runner, data_dir="data")
+configure_protocols(platform="QICK", runner=my_runner, data_dir="data")
 ```
 
 :::{note}
