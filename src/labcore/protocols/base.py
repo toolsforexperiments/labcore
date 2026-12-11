@@ -803,7 +803,7 @@ class SuperOperationBase(ProtocolOperation):
 
 # TODO: remove condition from the protocol. This simply should be all the checks. Have this reflect in the new report as well.
 class ProtocolBase:
-    def __init__(self, report_path: Path = ("")):
+    def __init__(self, report_path: Path = Path("")):
 
         self.name = self.__class__.__name__
         self.root_branch: BranchBase | None = None  # Required - must be set by subclass
