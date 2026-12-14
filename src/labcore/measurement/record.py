@@ -18,7 +18,7 @@ from typing import (
 )
 
 try:
-    from qcodes import Parameter as QCParameter
+    from qcodes.parameters import Parameter as QCParameter
 
     QCODES_PRESENT = True
 except ImportError:
