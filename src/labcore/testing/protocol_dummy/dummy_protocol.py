@@ -70,7 +70,7 @@ class DummySuperOperation(SuperOperationBase):
 
 class DummyProtocol(ProtocolBase):
     def __init__(
-        self, params: Any = None, report_dir: Path = Path("protocol_report")
+        self, params: Any = None, report_dir: Path = Path("protocol_reports")
     ) -> None:
         super().__init__(report_dir)
 

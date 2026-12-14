@@ -54,9 +54,10 @@ clarified; remove or rewrite entries that go stale.
   containing a flat list of operations (see `QubitTuneup`).
 
 - **Platform** — the hardware backend a protocol runs against (`DUMMY`, `QICK`,
-  `OPX`). Selected globally via the `PLATFORMTYPE` module variable in
-  `labcore.protocols.base`; parameters and operations dispatch to
-  platform-specific code (`_dummy_getter`, `_measure_qick`, …) based on it.
+  `OPX`). Selected globally with `configure_protocols()`, which sets the
+  `PLATFORMTYPE` module variable in `labcore.protocols.base` (and optionally
+  the sweep runner and data directory); parameters and operations dispatch to
+  platform-specific code (`_dummy_getter`, `_build_sweep_qick`, …) based on it.
   Analysis uses a shared default unless an operation supplies a
   platform-specific analysis.
 
@@ -67,7 +68,7 @@ clarified; remove or rewrite entries that go stale.
   resulting file stands on its own. The default `correct()` adds a check
   table; `_register_success_update` adds parameter-improvement lines.
   SuperOperations aggregate their sub-operations' contributions. `report_dir`
-  is a base directory (default `protocol_report`); each
+  is a base directory (default `protocol_reports`); each
   `execute()` saves its report in a new folder that follows the data folder
   standard, so reports never overwrite each other:
   `report_dir/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-{ProtocolName}/{ProtocolName}_report.html`,

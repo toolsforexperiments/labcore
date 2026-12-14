@@ -85,7 +85,7 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_dir: Path = Path("protocol_report")):
+    def __init__(self, params, report_dir: Path = Path("protocol_reports")):
         super().__init__(report_dir)
 
         self.root_branch = BranchBase("QubitTuneup")
@@ -118,7 +118,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_dir=Path("./protocol_report"))
+qt = QubitTuneup(params=my_proxy, report_dir=Path("./protocol_reports"))
 qt.execute()
 ```
 
@@ -151,7 +151,7 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report into a new folder under `report_dir` (default `protocol_report`),
+report into a new folder under `report_dir` (default `protocol_reports`),
 named with the same standard as measurement data:
 
 ```

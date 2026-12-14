@@ -94,7 +94,7 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_dir: Path = Path("protocol_report")):
+def make_protocol(ops, report_dir: Path = Path("protocol_reports")):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
