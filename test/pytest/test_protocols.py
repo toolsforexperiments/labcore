@@ -8,6 +8,7 @@ parameter optimization lifecycle (success/retry/failure).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -93,12 +94,14 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_path: Path | None = None):
+def make_protocol(
+    ops, report_dir: Path = Path("protocol_reports"), report_path: Path | None = None
+):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
         def __init__(self):
-            super().__init__(report_path=report_path)
+            super().__init__(report_dir=report_dir, report_path=report_path)
             branch = BranchBase("root")
             for op in ops:
                 branch.append(op)
@@ -661,25 +664,60 @@ class TestProtocolBase:
 
     def test_execute_success(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
         assert proto.success is True
 
     def test_execute_failure_stops_protocol(self, tmp_path):
         op1, _ = make_simple_op(status=OperationStatus.FAILURE)
         op2, log2 = make_simple_op()
-        proto = make_protocol([op1, op2], report_path=tmp_path / "report.html")
+        proto = make_protocol([op1, op2], report_dir=tmp_path)
         proto.execute()
         assert proto.success is False
         assert "evaluate" not in log2  # second op never ran
 
     def test_execute_generates_html_report(self, tmp_path):
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        report_path = tmp_path / "sub" / "report.html"
-        proto = make_protocol([op], report_path=report_path)
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
-        assert report_path.exists()
-        assert list(tmp_path.rglob("*.html")) == [report_path]
+        report = proto.report_path
+        assert report.exists()
+        assert list(tmp_path.rglob("*.html")) == [report]
+        # <base>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>/<name>_report.html
+        assert report.name == f"{proto.name}_report.html"
+        assert report.parent.parent.parent == tmp_path
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", report.parent.parent.name)
+        assert re.fullmatch(
+            rf"\d{{4}}-\d{{2}}-\d{{2}}T\d{{6}}_[0-9a-f]{{8}}-{proto.name}",
+            report.parent.name,
+        )
+
+    def test_repeated_execute_raises_instead_of_overwriting(self, tmp_path):
+        op, log = make_simple_op(status=OperationStatus.SUCCESS)
+        proto = make_protocol([op], report_dir=tmp_path)
+        proto.execute()
+        n_calls = len(log)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert len(log) == n_calls  # nothing ran on the second execute
+
+    def test_explicit_report_path_is_used(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "custom" / "my_report.html"
+        proto = make_protocol([op], report_dir=tmp_path / "unused", report_path=target)
+        proto.execute()
+        assert proto.report_path == target
+        assert list(tmp_path.rglob("*.html")) == [target]
+        assert not (tmp_path / "unused").exists()
+
+    def test_existing_report_path_raises(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "my_report.html"
+        target.write_text("old report")
+        proto = make_protocol([op], report_path=target)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert target.read_text() == "old report"
 
 
 # ===========================================================================
@@ -727,7 +765,7 @@ class TestParameterOptimizationLifecycle:
                 return EvaluateResult(OperationStatus.SUCCESS)
 
         op = _Op()
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -758,7 +796,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 3
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is True
@@ -782,7 +820,7 @@ class TestParameterOptimizationLifecycle:
 
         op = _Op()
         op.max_attempts = 2
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
 
         assert proto.success is False
@@ -1057,5 +1095,5 @@ class TestCorrectionParameter:
         """CorrectionParameter should be checked in verify_all_parameters()."""
         op, _ = make_simple_op()
         op._register_correction_params(win=make_correction_param())
-        proto = make_protocol([op], report_path=tmp_path / "report.html")
+        proto = make_protocol([op], report_dir=tmp_path)
         assert proto.verify_all_parameters() is True
