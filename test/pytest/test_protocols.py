@@ -94,12 +94,14 @@ def make_simple_op(
     return _Op(), log
 
 
-def make_protocol(ops, report_dir: Path = Path("protocol_reports")):
+def make_protocol(
+    ops, report_dir: Path = Path("protocol_reports"), report_path: Path | None = None
+):
     """Minimal ProtocolBase with all ops in a single root branch."""
 
     class _Proto(ProtocolBase):
         def __init__(self):
-            super().__init__(report_dir=report_dir)
+            super().__init__(report_dir=report_dir, report_path=report_path)
             branch = BranchBase("root")
             for op in ops:
                 branch.append(op)
@@ -690,15 +692,32 @@ class TestProtocolBase:
             report.parent.name,
         )
 
-    def test_repeated_execute_does_not_overwrite_report(self, tmp_path):
-        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+    def test_repeated_execute_raises_instead_of_overwriting(self, tmp_path):
+        op, log = make_simple_op(status=OperationStatus.SUCCESS)
         proto = make_protocol([op], report_dir=tmp_path)
         proto.execute()
-        first = proto.report_path
+        n_calls = len(log)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert len(log) == n_calls  # nothing ran on the second execute
+
+    def test_explicit_report_path_is_used(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "custom" / "my_report.html"
+        proto = make_protocol([op], report_dir=tmp_path / "unused", report_path=target)
         proto.execute()
-        second = proto.report_path
-        assert first != second
-        assert first.exists() and second.exists()
+        assert proto.report_path == target
+        assert list(tmp_path.rglob("*.html")) == [target]
+        assert not (tmp_path / "unused").exists()
+
+    def test_existing_report_path_raises(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "my_report.html"
+        target.write_text("old report")
+        proto = make_protocol([op], report_path=target)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert target.read_text() == "old report"
 
 
 # ===========================================================================

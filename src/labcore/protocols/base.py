@@ -870,7 +870,11 @@ class SuperOperationBase(ProtocolOperation):
 
 # TODO: remove condition from the protocol. This simply should be all the checks. Have this reflect in the new report as well.
 class ProtocolBase:
-    def __init__(self, report_dir: Path = Path("protocol_reports")):
+    def __init__(
+        self,
+        report_dir: Path = Path("protocol_reports"),
+        report_path: Path | None = None,
+    ):
 
         self.name = self.__class__.__name__
         self.root_branch: BranchBase | None = None  # Required - must be set by subclass
@@ -881,8 +885,11 @@ class ProtocolBase:
         # <report_dir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>/<name>_report.html,
         # following the same folder naming standard as measurement data.
         self.report_dir = Path(report_dir)
-        # HTML file the report of the latest execution is written to.
-        self.report_path: Path | None = None
+        # HTML file the report is written to. If not given, execute() creates
+        # a new folder under report_dir and sets it.
+        self.report_path: Path | None = (
+            Path(report_path) if report_path is not None else None
+        )
 
         # Don't run if the user didn't select a platform
         if PLATFORMTYPE is None:
@@ -1411,9 +1418,15 @@ class ProtocolBase:
             self.success = False
             return
 
-        run_folder = self._new_report_folder()
-        run_folder.mkdir(parents=True)
-        self.report_path = run_folder / f"{self.name}_report.html"
+        if self.report_path is None:
+            run_folder = self._new_report_folder()
+            run_folder.mkdir(parents=True)
+            self.report_path = run_folder / f"{self.name}_report.html"
+        if self.report_path.exists():
+            raise FileExistsError(
+                f"Report {self.report_path} already exists and would be overwritten. "
+                "Create a new protocol instance or pass a different report_path."
+            )
 
         # Execute the root branch (conditions evaluated at runtime)
         logger.info(f"Executing protocol with root branch: '{self.root_branch.name}'")

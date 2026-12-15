@@ -85,8 +85,13 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_dir: Path = Path("protocol_reports")):
-        super().__init__(report_dir)
+    def __init__(
+        self,
+        params,
+        report_dir: Path = Path("protocol_reports"),
+        report_path: Path | None = None,
+    ):
+        super().__init__(report_dir, report_path)
 
         self.root_branch = BranchBase("QubitTuneup")
         self.root_branch.extend([
@@ -129,12 +134,22 @@ lifecycle, and assembles a final HTML report. Three outputs are worth
 checking:
 
 ```python
+qt = QubitTuneup(params=my_proxy, report_dir=Path("./protocol_reports"))
 qt.execute()
 
 qt.success           # True / False / None
                      # None means execute() was not called
 qt.executed_items    # list of operations and conditions that actually ran
                      # (with their report_output filled in)
+```
+
+A protocol instance runs once. To run the protocol again, create a new
+instance first; calling `execute()` a second time on the same instance
+raises a `FileExistsError` (see "The protocol report" below).
+
+```python
+qt = QubitTuneup(params=my_proxy, report_dir=Path("./protocol_reports"))
+qt.execute()  # a new run with its own report folder
 ```
 
 Before any operation runs, the protocol calls `verify_all_parameters()`,
@@ -158,9 +173,22 @@ named with the same standard as measurement data:
 <report_dir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<ProtocolName>/<ProtocolName>_report.html
 ```
 
-`ID` is the first 8 characters of a UUID, so every run gets its own folder
-and re-running a protocol never overwrites an earlier report. After
-`execute()`, `protocol.report_path` points to the report that was written.
+`ID` is the first 8 characters of a UUID. After `execute()`,
+`protocol.report_path` points to the report that was written.
+
+To write the report to a specific file instead, pass `report_path`. This
+works like the `filepath` argument of `DDH5Writer`: the given file is used
+as is and `report_dir` is ignored.
+
+```python
+qt = QubitTuneup(params=my_proxy, report_path=Path("./tuneup_report.html"))
+```
+
+Reports are never overwritten. If the report file already exists,
+`execute()` raises a `FileExistsError` before running any operation. In
+particular, calling `execute()` twice on the same protocol instance raises,
+since the first run already set `report_path`; create a new instance to run
+the protocol again.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will

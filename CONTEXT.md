@@ -70,7 +70,11 @@ clarified; remove or rewrite entries that go stale.
   SuperOperations aggregate their sub-operations' contributions. `report_dir`
   is a base directory (default `protocol_reports`); each
   `execute()` saves its report in a new folder that follows the data folder
-  standard, so reports never overwrite each other:
+  standard:
   `report_dir/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-{ProtocolName}/{ProtocolName}_report.html`,
-  where ID is the first 8 characters of a UUID. After a run,
-  `protocol.report_path` points to the report file.
+  where ID is the first 8 characters of a UUID. Passing `report_path`
+  overrides this (like `DDH5Writer`'s `filepath`): the report is written to
+  exactly that file. After a run, `protocol.report_path` points to the report
+  file. Reports are never overwritten: if the file already exists,
+  `execute()` raises `FileExistsError` before running anything, so a second
+  `execute()` on the same instance raises.
