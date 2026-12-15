@@ -51,7 +51,7 @@ The class implements `_dummy_getter` / `_dummy_setter`,
 `_qick_getter` / `_qick_setter`, and `_opx_getter` / `_opx_setter`. The
 right pair is dispatched inside `__call__` based on which platform was
 selected with
-{py:func}`select_platform <labcore.protocols.select_platform>`.
+{py:func}`configure_protocols <labcore.protocols.configure_protocols>`.
 
 ## Writing a parameter
 
@@ -90,9 +90,9 @@ the same identity. Only `params` (the hardware handle) is supplied at
 construction time:
 
 ```python
-from labcore.protocols import select_platform
+from labcore.protocols import configure_protocols
 
-select_platform("QICK")
+configure_protocols(platform="QICK")
 freq = QubitFrequency(params=my_instrument_server_proxy)
 
 freq()           # → 5.2e9   (reads via _qick_getter)

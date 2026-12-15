@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from typing import Any, cast
 
 import matplotlib.pyplot as plt
@@ -10,7 +9,6 @@ from labcore.analysis.fit import FitResult
 from labcore.analysis.fitfuncs.generic import ExponentiallyDecayingSine
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import Sweep
 from labcore.protocols.base import (
     EvaluateResult,
@@ -58,7 +56,7 @@ class ExponentiallyDecayingSineOperation(ProtocolOperation):
         self.fit_result: FitResult | None = None
         self.snr: float | None = None
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self) -> Sweep:
         """
         Creates fake data that looks like an Exponentially Decaying Sine with noise using a sweep.
         Model: A * sin(2*pi*(f*x + phi/360)) * exp(-x/tau) + of
@@ -93,12 +91,7 @@ class ExponentiallyDecayingSineOperation(ProtocolOperation):
         # Create the sweep using Sweep directly
         sweep = Sweep(x_values, measure_exp_decay_sine)
 
-        # Run and save the sweep
-        logger.debug("Sweep created, running measurement")
-        loc, data_array = run_and_save_sweep(sweep, "data", self.name)
-        logger.info(f"Measurement complete, data saved to {loc}")
-
-        return Path(loc)
+        return sweep
 
     def _load_data_dummy(self) -> None:
         """Load the generated fake data"""

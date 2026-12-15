@@ -5,7 +5,7 @@ These tests exercise real curve fitting, SNR-based success/retry/failure logic,
 and parameter flow between operations — as opposed to the structural unit tests in
 test_protocols.py which use stub operations.
 
-All tests that run _measure_dummy (which calls run_and_save_sweep with a relative
+All tests that run measure() (which calls run_and_save_sweep with a relative
 "data" path) use monkeypatch.chdir(tmp_path) so that HDF5 files land under the
 pytest-supplied temporary directory.
 """
@@ -18,7 +18,6 @@ import pytest
 import labcore.protocols.base as proto_base
 import labcore.testing.protocol_dummy.dummy_protocol as _dp_module
 from labcore.measurement.record import dependent, independent, recording
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import Sweep
 from labcore.protocols.base import (
     BranchBase,
@@ -245,9 +244,9 @@ class TestConditionRoutingInFullProtocol:
 
 
 class _NoisyGaussian(GaussianOperation):
-    """Override _measure_dummy to produce nearly pure noise (no signal)."""
+    """Override _build_sweep_dummy to produce nearly pure noise (no signal)."""
 
-    def _measure_dummy(self):
+    def _build_sweep_dummy(self):
         x_values = np.linspace(-10, 10, 100)
 
         @recording(independent("x"), dependent("y"))
@@ -255,9 +254,7 @@ class _NoisyGaussian(GaussianOperation):
             # Tiny signal swamped by large noise → SNR << threshold
             return x_val, np.random.normal(0, 50.0)
 
-        sweep = Sweep(x_values, measure)
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        return loc
+        return Sweep(x_values, measure)
 
 
 class TestFailureOnBadData:
