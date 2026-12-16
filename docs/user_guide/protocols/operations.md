@@ -429,11 +429,11 @@ result tailored to your operation. The pattern in
 is the simple case.
 
 For a richer real-world example, see `T1Operation.correct()` in
-[`CQEDToolbox/.../single_qubit/t1.py`](https://github.com/toolsforexperiments/CQEDToolbox/blob/main/src/cqedtoolbox/protocols/operations/single_qubit/t1.py#L421-L448).
+[`CQEDToolbox/.../single_qubit/t1.py`](https://github.com/toolsforexperiments/CQEDToolbox/blob/main/src/cqedtoolbox/protocols/operations/single_qubit/t1.py#L411-L433).
 It builds a full per-attempt section: a Markdown header with the data
-path and SNR threshold, then one sub-section per fit component
-(real / imaginary / magnitude) with the corresponding figure embedded
-inline and the lmfit fit report dumped in a code block — all written by
+path and SNR threshold, then a sub-section for the fit of the rotated
+signal with its figure embedded inline and the lmfit fit report in a
+code block — all written by
 `append`-ing strings and `Path`s to `self.report_output` before calling
 `super().correct(result)` to attach the check table.
 

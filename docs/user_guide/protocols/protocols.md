@@ -85,17 +85,17 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_path: Path | None = None):
+    def __init__(self, params, geometry, report_path: Path | None = None):
         super().__init__(report_path)
 
         self.root_branch = BranchBase("QubitTuneup")
         self.root_branch.extend([
-            ResonatorSpectroscopy(params),
-            ResonatorSpectroscopyVsGain(params),
+            ResonatorSpectroscopy(params, geometry),
+            ResonatorSpectroscopyVsGain(params, geometry),
             SaturationSpectroscopy(params),
             PowerRabi(params),
             PiSpectroscopy(params),
-            ResonatorSpectroscopyAfterPi(params),
+            ResonatorSpectroscopyAfterPi(params, geometry),
             T1Operation(params),
             T2ROperation(params),
             T2EOperation(params),
@@ -111,6 +111,9 @@ A few things worth pointing out:
   the parameters proxy through (typically an `instrumentserver`
   parameter-manager proxy on real hardware; `None` on `DUMMY`). See
   {doc}`parameters`.
+- `geometry` is passed only to the resonator operations, which use it to
+  pick the resonator fit model. It is a `ResonatorGeometry` member or its
+  name as a string: `"hanger"`, `"reflection"` or `"transmission"`.
 - `BranchBase.extend([...])` adds a list of operations in one call;
   `BranchBase.append(op)` adds them one at a time. Both return the branch
   so you can chain.
@@ -118,7 +121,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy)
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
 qt.execute()
 ```
 
@@ -129,7 +132,7 @@ lifecycle, and assembles a final HTML report. Three outputs are worth
 checking:
 
 ```python
-qt = QubitTuneup(params=my_proxy)
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
 qt.execute()
 
 qt.success           # True / False / None
@@ -143,7 +146,7 @@ instance first; calling `execute()` a second time on the same instance
 raises a `FileExistsError` (see "The protocol report" below).
 
 ```python
-qt = QubitTuneup(params=my_proxy)
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
 qt.execute()  # a new run with its own report folder
 ```
 
@@ -176,7 +179,9 @@ works like the `filepath` argument of `DDH5Writer`: the given file is used
 as is and no dated folder is created.
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_path=Path("./tuneup_report.html"))
+qt = QubitTuneup(
+    params=my_proxy, geometry="hanger", report_path=Path("./tuneup_report.html")
+)
 ```
 
 Reports are never overwritten. If the report file already exists,
