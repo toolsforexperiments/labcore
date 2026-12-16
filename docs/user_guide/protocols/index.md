@@ -81,7 +81,8 @@ This protocol has one operation. The operation runs a noisy Gaussian fit
 and assesses its own signal-to-noise ratio. The first attempt fails, a
 **correction** fires that lowers the simulated noise level, and the operation
 retries. After two corrections the SNR check passes, the fit succeeds, and
-the protocol writes an HTML report to the current directory.
+the protocol writes an HTML report to a new dated folder under
+`protocol_reports/`.
 
 A few things to notice:
 
