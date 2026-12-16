@@ -521,7 +521,7 @@ with three fields and one platform-specific getter/setter pair per backend:</p>
 <code class="docutils literal notranslate"><span class="pre">_qick_getter</span></code> / <code class="docutils literal notranslate"><span class="pre">_qick_setter</span></code>, and <code class="docutils literal notranslate"><span class="pre">_opx_getter</span></code> / <code class="docutils literal notranslate"><span class="pre">_opx_setter</span></code>. The
 right pair is dispatched inside <code class="docutils literal notranslate"><span class="pre">__call__</span></code> based on which platform was
 selected with
-<code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code>.</p>
+<code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code>.</p>
 </section>
 <section id="writing-a-parameter">
 <h2>Writing a parameter<a class="headerlink" href="#writing-a-parameter" title="Link to this heading">#</a></h2>
@@ -556,9 +556,9 @@ parameter manager exposed as <code class="docutils literal notranslate"><span cl
 caller does not have to repeat them — every <code class="docutils literal notranslate"><span class="pre">QubitFrequency</span></code> instance has
 the same identity. Only <code class="docutils literal notranslate"><span class="pre">params</span></code> (the hardware handle) is supplied at
 construction time:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_platform</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_protocols</span>
 
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;QICK&quot;</span><span class="p">)</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;QICK&quot;</span><span class="p">)</span>
 <span class="n">freq</span> <span class="o">=</span> <span class="n">QubitFrequency</span><span class="p">(</span><span class="n">params</span><span class="o">=</span><span class="n">my_instrument_server_proxy</span><span class="p">)</span>
 
 <span class="n">freq</span><span class="p">()</span>           <span class="c1"># → 5.2e9   (reads via _qick_getter)</span>

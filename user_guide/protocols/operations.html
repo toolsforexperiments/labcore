@@ -489,10 +489,14 @@ can specialize for a platform when the analysis itself genuinely differs.
 Per-platform quirks in field names and array shapes should still be
 reconciled by <code class="docutils literal notranslate"><span class="pre">load_data</span></code> so later steps see a canonical structure.</p>
 <ul class="simple">
-<li><p><strong><code class="docutils literal notranslate"><span class="pre">measure</span></code></strong> performs the measurement (or generates fake data on
-<code class="docutils literal notranslate"><span class="pre">DUMMY</span></code>) and saves it to disk via the standard sweep + DDH5 machinery.
-Dispatches to <code class="docutils literal notranslate"><span class="pre">_measure_dummy</span></code> / <code class="docutils literal notranslate"><span class="pre">_measure_qick</span></code> / <code class="docutils literal notranslate"><span class="pre">_measure_opx</span></code>.
-Returns the path the data was written to.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">measure</span></code></strong> runs the operation’s sweep (real hardware, or fake data
+on <code class="docutils literal notranslate"><span class="pre">DUMMY</span></code>) and saves it to disk via the standard sweep + DDH5
+machinery. The sweep comes from the <code class="docutils literal notranslate"><span class="pre">sweep</span></code> property, which dispatches
+to <code class="docutils literal notranslate"><span class="pre">_build_sweep_dummy</span></code> / <code class="docutils literal notranslate"><span class="pre">_build_sweep_qick</span></code> / <code class="docutils literal notranslate"><span class="pre">_build_sweep_opx</span></code>.
+Returns the path the data was written to and sets <code class="docutils literal notranslate"><span class="pre">data_loc</span></code>. To get
+the sweep without running it — e.g. to nest it in a larger measurement
+— read <code class="docutils literal notranslate"><span class="pre">sweep</span></code> yourself (see <a class="reference internal" href="#using-an-operations-sweep-in-a-larger-measurement"><span class="xref myst">Using an operation’s sweep in a larger
+measurement</span></a>).</p></li>
 <li><p><strong><code class="docutils literal notranslate"><span class="pre">load_data</span></code></strong> reads that path back into memory and <strong>normalizes the
 data so that downstream steps see the same shape and variable names
 regardless of platform</strong>. Different backends can save data with
@@ -525,9 +529,9 @@ standalone than to wrap it in a
 Every operation has its own <code class="docutils literal notranslate"><span class="pre">execute()</span></code> that runs the full lifecycle once
 and returns the
 <a class="reference internal" href="../../api/generated/labcore.protocols.base.html#labcore.protocols.base.EvaluateResult" title="labcore.protocols.base.EvaluateResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">EvaluateResult</span></code></a>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_platform</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_protocols</span>
 
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
 
 <span class="n">op</span> <span class="o">=</span> <span class="n">MyOperation</span><span class="p">()</span>
 <span class="n">result</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">execute</span><span class="p">()</span>
@@ -549,7 +553,7 @@ example at the bottom of this page.</p></li>
 <li><p>The HTML report is <strong>not</strong> assembled — that happens only inside
 <code class="docutils literal notranslate"><span class="pre">ProtocolBase.execute()</span></code>. For development you typically just inspect
 <code class="docutils literal notranslate"><span class="pre">result.status</span></code> and <code class="docutils literal notranslate"><span class="pre">op.report_output</span></code> directly.</p></li>
-<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code> still
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code> still
 has to be called first, exactly as it does for a protocol.</p></li>
 </ul>
 </section>
@@ -576,14 +580,16 @@ an attribute on the operation. After the calls above, <code class="docutils lite
 get verified before the protocol runs; outputs are written by <code class="docutils literal notranslate"><span class="pre">correct()</span></code>
 on success; correction parameters skip the hardware verification check.</p>
 <p>Platform-specific work is split into hooks in the same way as parameter
-getters and setters. Measurement and data loading require a hook for each
-supported platform; analysis additionally provides a shared default:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">_measure_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-    <span class="c1"># generate fake data and run a sweep into a DDH5 file</span>
+getters and setters. Building the sweep and loading data require a hook
+for each supported platform; analysis additionally provides a shared
+default. <code class="docutils literal notranslate"><span class="pre">measure()</span></code> itself is shared: it runs whatever sweep the
+platform’s builder returns and saves it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">_build_sweep_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sweep</span><span class="p">:</span>
+    <span class="c1"># return a sweep that generates fake data</span>
     <span class="o">...</span>
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_measure_qick</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-    <span class="c1"># write QICK pulse sequence, run, save</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_build_sweep_qick</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sweep</span><span class="p">:</span>
+    <span class="c1"># return a sweep that runs the QICK pulse sequence</span>
     <span class="o">...</span>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_load_data_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -602,7 +608,7 @@ supported platform; analysis additionally provides a shared default:</p>
 </div>
 <p>The base class’s <code class="docutils literal notranslate"><span class="pre">measure()</span></code>, <code class="docutils literal notranslate"><span class="pre">load_data()</span></code>, and <code class="docutils literal notranslate"><span class="pre">analyze()</span></code> dispatch to the
 right method based on the platform selected with
-<code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code>. You only
+<code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code>. You only
 implement measurement and loading for platforms you actually run on; the
 others raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> if invoked. For analysis, an omitted
 platform hook automatically calls <code class="docutils literal notranslate"><span class="pre">_analyze_default</span></code>. A platform hook is a
@@ -611,38 +617,66 @@ it only needs to add behavior.</p>
 <p>Treat <code class="docutils literal notranslate"><span class="pre">analyze()</span></code> as the public lifecycle method called by the framework.
 Normal operations should override <code class="docutils literal notranslate"><span class="pre">_analyze_default()</span></code> or one of the
 platform hooks rather than overriding <code class="docutils literal notranslate"><span class="pre">analyze()</span></code> itself.</p>
+<section id="using-an-operations-sweep-in-a-larger-measurement">
+<h3>Using an operation’s sweep in a larger measurement<a class="headerlink" href="#using-an-operations-sweep-in-a-larger-measurement" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">measure()</span></code> reads <code class="docutils literal notranslate"><span class="pre">sweep</span></code>, runs it, and saves it in one step. To reuse an
+operation’s measurement inside a larger one (for example, a power Rabi at
+every point of a flux sweep), read the <code class="docutils literal notranslate"><span class="pre">sweep</span></code> property yourself. It
+dispatches on the selected platform and returns the sweep without running
+or saving it. Each access builds a new sweep:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">_build_sweep_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sweep</span><span class="p">:</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">start</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">stop</span><span class="p">(),</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">steps</span><span class="p">()))</span>
+    <span class="k">return</span> <span class="n">sweep_parameter</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">record_as</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_generate</span><span class="p">,</span> <span class="s2">&quot;y&quot;</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">op</span> <span class="o">=</span> <span class="n">MyOperation</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+<span class="n">sweep</span> <span class="o">=</span> <span class="n">sweep_parameter</span><span class="p">(</span><span class="n">flux</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">21</span><span class="p">))</span> <span class="o">@</span> <span class="n">op</span><span class="o">.</span><span class="n">sweep</span>
+<span class="n">loc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">run_and_save_sweep</span><span class="p">(</span><span class="n">sweep</span><span class="p">,</span> <span class="s2">&quot;data&quot;</span><span class="p">,</span> <span class="s2">&quot;my_operation_vs_flux&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Because <code class="docutils literal notranslate"><span class="pre">measure()</span></code> and <code class="docutils literal notranslate"><span class="pre">sweep</span></code> use the same builder, the two paths
+can’t drift apart. Things to keep in mind:</p>
+<ul class="simple">
+<li><p>If an operation needs to set parameters before its run (and restore
+them afterwards), it overrides <code class="docutils literal notranslate"><span class="pre">measure()</span></code> and calls
+<code class="docutils literal notranslate"><span class="pre">super().measure()</span></code> in between. <code class="docutils literal notranslate"><span class="pre">sweep</span></code> skips that set-up, so the
+caller is responsible for the parameter state while the sweep runs.
+Operations should document any such set-up in their <code class="docutils literal notranslate"><span class="pre">_build_sweep_*</span></code>
+docstrings.</p></li>
+<li><p>Nothing is saved, and <code class="docutils literal notranslate"><span class="pre">data_loc</span></code> is not set; run the sweep yourself.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">load_data()</span></code> and <code class="docutils literal notranslate"><span class="pre">analyze()</span></code> expect the operation’s own dataset layout,
+so they generally do not work on a composed dataset with extra outer
+dimensions.</p></li>
+<li><p>Platforms without a builder raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>.</p></li>
+</ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The leading underscore on methods like <code class="docutils literal notranslate"><span class="pre">_register_inputs</span></code>,
-<code class="docutils literal notranslate"><span class="pre">_register_check</span></code>, <code class="docutils literal notranslate"><span class="pre">_measure_dummy</span></code>, and <code class="docutils literal notranslate"><span class="pre">_load_data_dummy</span></code> is the Python
+<code class="docutils literal notranslate"><span class="pre">_register_check</span></code>, <code class="docutils literal notranslate"><span class="pre">_build_sweep_dummy</span></code>, and <code class="docutils literal notranslate"><span class="pre">_load_data_dummy</span></code> is the Python
 convention for <em>“internal — don’t call from outside the class.”</em> It is a
 signal to whoever is <strong>using</strong> an operation: instantiate it, hand it to a
 protocol, and let the framework call these for you. Whoever is <strong>writing</strong>
 an operation absolutely does use them — in <code class="docutils literal notranslate"><span class="pre">__init__</span></code> and in overrides.
 The same convention applies everywhere on this page (<code class="docutils literal notranslate"><span class="pre">_register_outputs</span></code>,
 <code class="docutils literal notranslate"><span class="pre">_register_correction_params</span></code>, <code class="docutils literal notranslate"><span class="pre">_register_check</span></code>,
-<code class="docutils literal notranslate"><span class="pre">_register_success_update</span></code>, <code class="docutils literal notranslate"><span class="pre">_measure_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_load_data_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_analyze_*</span></code>, …).</p>
+<code class="docutils literal notranslate"><span class="pre">_register_success_update</span></code>, <code class="docutils literal notranslate"><span class="pre">_build_sweep_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_load_data_*</span></code>, <code class="docutils literal notranslate"><span class="pre">_analyze_*</span></code>, …).</p>
 </div>
+</section>
 </section>
 <section id="naming-saved-data">
 <h2>Naming saved data<a class="headerlink" href="#naming-saved-data" title="Link to this heading">#</a></h2>
-<p>Measurement hooks pass a name to <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>, which uses it as the
-last part of the data folder:</p>
+<p><code class="docutils literal notranslate"><span class="pre">measure()</span></code> passes a name to the configured runner. The default runner,
+<code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>, uses it as the last part of the data folder, under
+the <code class="docutils literal notranslate"><span class="pre">data_dir</span></code> set with
+<code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code>:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">&lt;</span><span class="n">data_dir</span><span class="o">&gt;/</span><span class="n">YYYY</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">DD</span><span class="o">/</span><span class="n">YYYY</span><span class="o">-</span><span class="n">MM</span><span class="o">-</span><span class="n">DDTHHMMSS_</span><span class="o">&lt;</span><span class="n">ID</span><span class="o">&gt;-&lt;</span><span class="n">name</span><span class="o">&gt;/</span><span class="n">data</span><span class="o">.</span><span class="n">ddh5</span>
 </pre></div>
 </div>
-<p>That name is <code class="docutils literal notranslate"><span class="pre">self.name</span></code>, which defaults to the class name:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">_measure_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-    <span class="n">loc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">run_and_save_sweep</span><span class="p">(</span><span class="n">sweep</span><span class="p">,</span> <span class="s2">&quot;data&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">loc</span><span class="p">)</span>
-</pre></div>
-</div>
+<p>That name is <code class="docutils literal notranslate"><span class="pre">self.name</span></code>, which defaults to the class name.</p>
 <p>To use a different name, pass it when you create the operation,
 <code class="docutils literal notranslate"><span class="pre">MyOperation(...,</span> <span class="pre">name=&quot;my_name&quot;)</span></code>. Your operation’s <code class="docutils literal notranslate"><span class="pre">__init__</span></code> must pass
 <code class="docutils literal notranslate"><span class="pre">name</span></code> on to <code class="docutils literal notranslate"><span class="pre">super().__init__(name=name)</span></code> for this to work. The name is
 also used in report headings and logs.</p>
-<p>Operations that save more than one dataset add a suffix, e.g.
-<code class="docutils literal notranslate"><span class="pre">f&quot;{self.name}_ground&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">f&quot;{self.name}_excited&quot;</span></code>.</p>
 </section>
 <section id="correcting-itself">
 <h2>Correcting itself<a class="headerlink" href="#correcting-itself" title="Link to this heading">#</a></h2>
@@ -839,19 +873,16 @@ above — a registered output, a registered check, a registered success
 update, platform-specific <code class="docutils literal notranslate"><span class="pre">measure</span></code> and <code class="docutils literal notranslate"><span class="pre">load_data</span></code>, and a default analysis.
 Copy it into a script, run it, and the
 protocol will execute end-to-end on the <code class="docutils literal notranslate"><span class="pre">DUMMY</span></code> platform:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-
-<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">DatasetAnalysis</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.analysis.fitfuncs.generic</span><span class="w"> </span><span class="kn">import</span> <span class="n">Gaussian</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.data.datadict_storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">datadict_from_hdf5</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.measurement.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">dependent</span><span class="p">,</span> <span class="n">independent</span><span class="p">,</span> <span class="n">recording</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">labcore.measurement.storage</span><span class="w"> </span><span class="kn">import</span> <span class="n">run_and_save_sweep</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.measurement.sweep</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sweep</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">BranchBase</span><span class="p">,</span> <span class="n">CheckResult</span><span class="p">,</span> <span class="n">ProtocolBase</span><span class="p">,</span> <span class="n">ProtocolOperation</span><span class="p">,</span> <span class="n">select_platform</span><span class="p">,</span>
+    <span class="n">BranchBase</span><span class="p">,</span> <span class="n">CheckResult</span><span class="p">,</span> <span class="n">ProtocolBase</span><span class="p">,</span> <span class="n">ProtocolOperation</span><span class="p">,</span> <span class="n">configure_protocols</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.testing.protocol_dummy.parameters</span><span class="w"> </span><span class="kn">import</span> <span class="n">GaussianAmplitude</span>
 
@@ -875,7 +906,7 @@ protocol will execute end-to-end on the <code class="docutils literal notranslat
         <span class="bp">self</span><span class="o">.</span><span class="n">fit_result</span> <span class="o">=</span> <span class="kc">None</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">snr</span> <span class="o">=</span> <span class="kc">None</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_measure_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_build_sweep_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Sweep</span><span class="p">:</span>
         <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="o">-</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span>
 
         <span class="nd">@recording</span><span class="p">(</span><span class="n">independent</span><span class="p">(</span><span class="s2">&quot;x&quot;</span><span class="p">),</span> <span class="n">dependent</span><span class="p">(</span><span class="s2">&quot;y&quot;</span><span class="p">))</span>
@@ -883,8 +914,7 @@ protocol will execute end-to-end on the <code class="docutils literal notranslat
             <span class="n">y_clean</span> <span class="o">=</span> <span class="mf">10.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="p">((</span><span class="n">xv</span> <span class="o">-</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="mf">8.0</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">xv</span><span class="p">,</span> <span class="n">y_clean</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">)</span>
 
-        <span class="n">loc</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">run_and_save_sweep</span><span class="p">(</span><span class="n">Sweep</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">measure</span><span class="p">),</span> <span class="s2">&quot;data&quot;</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">Path</span><span class="p">(</span><span class="n">loc</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Sweep</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">measure</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_load_data_dummy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">data</span> <span class="o">=</span> <span class="n">datadict_from_hdf5</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">data_loc</span> <span class="o">/</span> <span class="s2">&quot;data.ddh5&quot;</span><span class="p">)</span>
@@ -916,7 +946,7 @@ protocol will execute end-to-end on the <code class="docutils literal notranslat
         <span class="bp">self</span><span class="o">.</span><span class="n">root_branch</span><span class="o">.</span><span class="n">extend</span><span class="p">([</span><span class="n">MinimalGaussianFit</span><span class="p">()])</span>
 
 
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
 <span class="n">MinimalProtocol</span><span class="p">()</span><span class="o">.</span><span class="n">execute</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -953,7 +983,7 @@ That file maps onto the sections of this page like so:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">_ReduceNoiseLevelCorrection</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Platform code</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">_measure_dummy</span></code>, <code class="docutils literal notranslate"><span class="pre">_load_data_dummy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">_build_sweep_dummy</span></code>, <code class="docutils literal notranslate"><span class="pre">_load_data_dummy</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Default analysis</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">_analyze_default()</span></code></p></td>
@@ -1024,7 +1054,10 @@ them.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#running-an-operation-on-its-own">Running an operation on its own</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#registering-inputs-outputs-and-platform-code">Registering inputs, outputs, and platform code</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#registering-inputs-outputs-and-platform-code">Registering inputs, outputs, and platform code</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#using-an-operations-sweep-in-a-larger-measurement">Using an operation’s sweep in a larger measurement</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#naming-saved-data">Naming saved data</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#correcting-itself">Correcting itself</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#checks-assessing-the-result">Checks: assessing the result</a></li>

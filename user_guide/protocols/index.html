@@ -513,12 +513,12 @@ super-operations, conditions, and the assembled report.</p>
 </section>
 <section id="run-a-protocol-in-10-lines">
 <h2>Run a protocol in 10 lines<a class="headerlink" href="#run-a-protocol-in-10-lines" title="Link to this heading">#</a></h2>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_platform</span><span class="p">,</span> <span class="n">ProtocolBase</span><span class="p">,</span> <span class="n">BranchBase</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_protocols</span><span class="p">,</span> <span class="n">ProtocolBase</span><span class="p">,</span> <span class="n">BranchBase</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">labcore.testing.protocol_dummy.gaussian_with_correction</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">GaussianWithCorrectionOperation</span><span class="p">,</span>
 <span class="p">)</span>
 
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">HelloProtocol</span><span class="p">(</span><span class="n">ProtocolBase</span><span class="p">):</span>
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -536,7 +536,7 @@ retries. After two corrections the SNR check passes, the fit succeeds, and
 the protocol writes an HTML report to the current directory.</p>
 <p>A few things to notice:</p>
 <ul class="simple">
-<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code> is required
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code> is required
 before any protocol can be instantiated. It tells parameters and operations
 which hardware backend to dispatch to. <code class="docutils literal notranslate"><span class="pre">&quot;DUMMY&quot;</span></code> is the in-memory backend
 used for testing.</p></li>

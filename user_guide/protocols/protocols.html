@@ -466,28 +466,57 @@ operations — that is what most real protocols use. Branches and conditions
 are there for the smaller number of cases where the flow needs to be
 dynamic.</p>
 <p>This page assumes you have read <a class="reference internal" href="parameters.html"><span class="doc">Parameters</span></a> and <a class="reference internal" href="operations.html"><span class="doc">Operations</span></a>.</p>
-<section id="picking-a-platform">
-<h2>Picking a platform<a class="headerlink" href="#picking-a-platform" title="Link to this heading">#</a></h2>
-<p>Call <code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code> once
+<section id="configuring-protocols">
+<h2>Configuring protocols<a class="headerlink" href="#configuring-protocols" title="Link to this heading">#</a></h2>
+<p>Call <code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code> once
 at the top of your script or notebook, before instantiating any
 <a class="reference internal" href="../../api/generated/labcore.protocols.base.html#labcore.protocols.base.ProtocolBase" title="labcore.protocols.base.ProtocolBase"><code class="xref py py-class docutils literal notranslate"><span class="pre">ProtocolBase</span></code></a>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">select_platform</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">labcore.protocols</span><span class="w"> </span><span class="kn">import</span> <span class="n">configure_protocols</span>
 
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>     <span class="c1"># in-memory, for tests and examples</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;DUMMY&quot;</span><span class="p">)</span>  <span class="c1"># in-memory, for tests and examples</span>
 <span class="c1"># or</span>
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;QICK&quot;</span><span class="p">)</span>      <span class="c1"># real RFSoC hardware</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;QICK&quot;</span><span class="p">)</span>   <span class="c1"># real RFSoC hardware</span>
 <span class="c1"># or</span>
-<span class="n">select_platform</span><span class="p">(</span><span class="s2">&quot;OPX&quot;</span><span class="p">)</span>       <span class="c1"># Quantum Machines OPX</span>
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;OPX&quot;</span><span class="p">)</span>    <span class="c1"># Quantum Machines OPX</span>
 </pre></div>
 </div>
 <p>This is the global signal that tells parameters and operations which
 platform-specific getter/setter to dispatch to. Instantiating a protocol
 without first calling
-<code class="xref py py-func docutils literal notranslate"><span class="pre">select_platform</span></code> raises
+<code class="xref py py-func docutils literal notranslate"><span class="pre">configure_protocols</span></code> raises
 <code class="docutils literal notranslate"><span class="pre">ValueError(&quot;Please</span> <span class="pre">choose</span> <span class="pre">a</span> <span class="pre">platform&quot;)</span></code>.</p>
 <p>You only need to call this once per process. A notebook running
 exploratory operations, a script running a full protocol, and a unit test
 all pick their own platform at startup and stick with it.</p>
+<section id="where-measurement-data-goes">
+<h3>Where measurement data goes<a class="headerlink" href="#where-measurement-data-goes" title="Link to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">configure_protocols</span></code> also sets how <code class="docutils literal notranslate"><span class="pre">measure()</span></code> runs and saves each
+operation’s sweep. Both settings are optional; leaving one out keeps its
+current value.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">data_dir</span></code> — the folder data is saved under. The default is the current
+directory.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">runner</span></code> — the function that runs and saves a sweep. It is called as
+<code class="docutils literal notranslate"><span class="pre">runner(sweep,</span> <span class="pre">data_dir,</span> <span class="pre">name)</span></code> and must return the folder the data was
+saved to (a <code class="docutils literal notranslate"><span class="pre">Path</span></code>); that becomes the operation’s <code class="docutils literal notranslate"><span class="pre">data_loc</span></code>. The
+default runs labcore’s <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>.</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">my_runner</span><span class="p">(</span><span class="n">sweep</span><span class="p">,</span> <span class="n">data_dir</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+    <span class="c1"># e.g. run on a remote server, add metadata, ...</span>
+    <span class="o">...</span>
+
+<span class="n">configure_protocols</span><span class="p">(</span><span class="n">platform</span><span class="o">=</span><span class="s2">&quot;QICK&quot;</span><span class="p">,</span> <span class="n">runner</span><span class="o">=</span><span class="n">my_runner</span><span class="p">,</span> <span class="n">data_dir</span><span class="o">=</span><span class="s2">&quot;data&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Change these settings only through <code class="docutils literal notranslate"><span class="pre">configure_protocols</span></code>. Assigning to a
+name you imported, e.g. <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">labcore.protocols.base</span> <span class="pre">import</span> <span class="pre">DATADIR</span></code> and
+then <code class="docutils literal notranslate"><span class="pre">DATADIR</span> <span class="pre">=</span> <span class="pre">&quot;data&quot;</span></code>, does not change what <code class="docutils literal notranslate"><span class="pre">measure()</span></code> uses.</p>
+</div>
+</section>
 </section>
 <section id="a-simple-protocol-the-flat-case">
 <h2>A simple protocol — the flat case<a class="headerlink" href="#a-simple-protocol-the-flat-case" title="Link to this heading">#</a></h2>
@@ -634,6 +663,9 @@ only sees the aggregate when its <code class="docutils literal notranslate"><spa
 <li><p>Conditions are not allowed inside a super-operation. Use a regular
 branch if you need branching at that level.</p></li>
 </ul>
+<p>A super-operation’s <code class="docutils literal notranslate"><span class="pre">sweep</span></code> property returns its sub-operations’ sweeps
+appended in order, so you can run or nest the whole group as one sweep
+(see <a class="reference internal" href="operations.html"><span class="doc">Operations</span></a>).</p>
 <p>The dummy package ships
 <a class="reference external" href="https://github.com/toolsforexperiments/labcore/blob/main/src/labcore/testing/protocol_dummy/dummy_protocol.py"><code class="docutils literal notranslate"><span class="pre">DummySuperOperation</span></code></a>
 as a runnable reference.</p>
@@ -736,7 +768,10 @@ operation examples.</p></li>
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#picking-a-platform">Picking a platform</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#configuring-protocols">Configuring protocols</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#where-measurement-data-goes">Where measurement data goes</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-simple-protocol-the-flat-case">A simple protocol — the flat case</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#running-and-inspecting-a-protocol">Running and inspecting a protocol</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-protocol-report">The protocol report</a></li>

@@ -477,10 +477,13 @@
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#labcore.protocols.base.select_platform" title="labcore.protocols.base.select_platform"><code class="xref py py-obj docutils literal notranslate"><span class="pre">select_platform</span></code></a>(platform)</p></td>
-<td><p>Select the hardware platform for subsequent protocol execution.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#labcore.protocols.base.RUNNER_FUNCTION" title="labcore.protocols.base.RUNNER_FUNCTION"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RUNNER_FUNCTION</span></code></a>(sweep, data_dir, name)</p></td>
+<td><p>Default <code class="docutils literal notranslate"><span class="pre">SweepRunner</span></code>: run <code class="docutils literal notranslate"><span class="pre">sweep</span></code> and save it with <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#labcore.protocols.base.serialize_fit_params" title="labcore.protocols.base.serialize_fit_params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">serialize_fit_params</span></code></a>(params)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#labcore.protocols.base.configure_protocols" title="labcore.protocols.base.configure_protocols"><code class="xref py py-obj docutils literal notranslate"><span class="pre">configure_protocols</span></code></a>(platform, *[, runner, ...])</p></td>
+<td><p>Configure how protocols run.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#labcore.protocols.base.serialize_fit_params" title="labcore.protocols.base.serialize_fit_params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">serialize_fit_params</span></code></a>(params)</p></td>
 <td><p></p></td>
 </tr>
 </tbody>
@@ -527,6 +530,9 @@
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#labcore.protocols.base.SuperOperationBase" title="labcore.protocols.base.SuperOperationBase"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SuperOperationBase</span></code></a>([name])</p></td>
 <td><p>A composite operation that groups multiple operations together.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#labcore.protocols.base.SweepRunner" title="labcore.protocols.base.SweepRunner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SweepRunner</span></code></a>(*args, **kwargs)</p></td>
+<td><p></p></td>
 </tr>
 </tbody>
 </table>
@@ -962,7 +968,14 @@ so that reports and the default correct() work correctly.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="labcore.protocols.base.ProtocolOperation.measure">
 <span class="sig-name descname"><span class="pre">measure</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">Path</span></a></span></span><a class="reference internal" href="../../_modules/labcore/protocols/base.html#ProtocolOperation.measure"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#labcore.protocols.base.ProtocolOperation.measure" title="Link to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Run <code class="docutils literal notranslate"><span class="pre">self.sweep</span></code> with the configured runner and save it under
+the configured data directory, named <code class="docutils literal notranslate"><span class="pre">self.name</span></code>.</p>
+<p>The runner and directory are set with <code class="docutils literal notranslate"><span class="pre">configure_protocols</span></code>; by
+default the sweep is saved with <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code> in the current
+directory. Sets and returns <code class="docutils literal notranslate"><span class="pre">data_loc</span></code>. Override this (and call
+<code class="docutils literal notranslate"><span class="pre">super().measure()</span></code>) to set parameters before the run or restore
+them afterwards.</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="labcore.protocols.base.ProtocolOperation.output_params">
@@ -978,6 +991,19 @@ so that reports and the default correct() work correctly.</p>
 <dt class="sig sig-object py" id="labcore.protocols.base.ProtocolOperation.report_output">
 <span class="sig-name descname"><span class="pre">report_output</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">Path</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#labcore.protocols.base.ProtocolOperation.report_output" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="labcore.protocols.base.ProtocolOperation.sweep">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sweep</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="labcore.measurement.sweep.html#labcore.measurement.sweep.Sweep" title="labcore.measurement.sweep.Sweep"><span class="pre">Sweep</span></a></span><a class="headerlink" href="#labcore.protocols.base.ProtocolOperation.sweep" title="Link to this definition">#</a></dt>
+<dd><p>This operation’s measurement sweep, not run or saved.</p>
+<p>Dispatches to <code class="docutils literal notranslate"><span class="pre">_build_sweep_qick</span></code> / <code class="docutils literal notranslate"><span class="pre">_build_sweep_opx</span></code> /
+<code class="docutils literal notranslate"><span class="pre">_build_sweep_dummy</span></code>, so each access builds a new sweep. It can be
+nested in a larger measurement, e.g.
+<code class="docutils literal notranslate"><span class="pre">sweep_parameter(flux,</span> <span class="pre">values)</span> <span class="pre">&#64;</span> <span class="pre">op.sweep</span></code>.</p>
+<p>Unlike <code class="docutils literal notranslate"><span class="pre">measure()</span></code>, nothing is saved, and parameter set-up that an
+operation does in an overridden <code class="docutils literal notranslate"><span class="pre">measure()</span></code> is skipped. The caller
+is responsible for the parameter state while the sweep runs.</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="labcore.protocols.base.ProtocolOperation.total_attempts_made">
@@ -1037,6 +1063,12 @@ so that reports and the default correct() work correctly.</p>
 <span class="sig-name descname"><span class="pre">platform_type</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#labcore.protocols.base.PlatformTypes" title="labcore.protocols.base.PlatformTypes"><span class="pre">PlatformTypes</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#labcore.protocols.base.ProtocolParameterBase.platform_type" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="labcore.protocols.base.RUNNER_FUNCTION">
+<span class="sig-prename descclassname"><span class="pre">labcore.protocols.base.</span></span><span class="sig-name descname"><span class="pre">RUNNER_FUNCTION</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sweep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="labcore.measurement.sweep.html#labcore.measurement.sweep.Sweep" title="labcore.measurement.sweep.Sweep"><span class="pre">Sweep</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">Path</span></a></span></span><a class="headerlink" href="#labcore.protocols.base.RUNNER_FUNCTION" title="Link to this definition">#</a></dt>
+<dd><p>Default <code class="docutils literal notranslate"><span class="pre">SweepRunner</span></code>: run <code class="docutils literal notranslate"><span class="pre">sweep</span></code> and save it with <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -1119,15 +1151,39 @@ all sub-operations instead of calling measure/load_data/analyze.</p>
 <span class="sig-name descname"><span class="pre">operations</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#labcore.protocols.base.ProtocolOperation" title="labcore.protocols.base.ProtocolOperation"><span class="pre">ProtocolOperation</span></a><span class="p"><span class="pre">]</span></span></span><a class="headerlink" href="#labcore.protocols.base.SuperOperationBase.operations" title="Link to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="labcore.protocols.base.SuperOperationBase.sweep">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sweep</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="labcore.measurement.sweep.html#labcore.measurement.sweep.Sweep" title="labcore.measurement.sweep.Sweep"><span class="pre">Sweep</span></a></span><a class="headerlink" href="#labcore.protocols.base.SuperOperationBase.sweep" title="Link to this definition">#</a></dt>
+<dd><p>The sweeps of all sub-operations, appended in order.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="labcore.protocols.base.SweepRunner">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">labcore.protocols.base.</span></span><span class="sig-name descname"><span class="pre">SweepRunner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/labcore/protocols/base.html#SweepRunner"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#labcore.protocols.base.SweepRunner" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Protocol" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Protocol</span></code></a></p>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="labcore.protocols.base.select_platform">
-<span class="sig-prename descclassname"><span class="pre">labcore.protocols.base.</span></span><span class="sig-name descname"><span class="pre">select_platform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#labcore.protocols.base.PlatformTypes" title="labcore.protocols.base.PlatformTypes"><span class="pre">PlatformTypes</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/labcore/protocols/base.html#select_platform"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#labcore.protocols.base.select_platform" title="Link to this definition">#</a></dt>
-<dd><p>Select the hardware platform for subsequent protocol execution.</p>
-<p>Must be called once before instantiating any <code class="docutils literal notranslate"><span class="pre">ProtocolBase</span></code> subclass.
-Accepts either a <code class="docutils literal notranslate"><span class="pre">PlatformTypes</span></code> member or its name as a string
-(case-insensitive).</p>
+<dt class="sig sig-object py" id="labcore.protocols.base.configure_protocols">
+<span class="sig-prename descclassname"><span class="pre">labcore.protocols.base.</span></span><span class="sig-name descname"><span class="pre">configure_protocols</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">platform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#labcore.protocols.base.PlatformTypes" title="labcore.protocols.base.PlatformTypes"><span class="pre">PlatformTypes</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">runner</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#labcore.protocols.base.SweepRunner" title="labcore.protocols.base.SweepRunner"><span class="pre">SweepRunner</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/labcore/protocols/base.html#configure_protocols"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#labcore.protocols.base.configure_protocols" title="Link to this definition">#</a></dt>
+<dd><p>Configure how protocols run.</p>
+<p>Must be called once before instantiating any <code class="docutils literal notranslate"><span class="pre">ProtocolBase</span></code> subclass.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>platform</strong> – Hardware platform. A <code class="docutils literal notranslate"><span class="pre">PlatformTypes</span></code> member or its name as
+a string (case-insensitive).</p></li>
+<li><p><strong>runner</strong> – Function that <code class="docutils literal notranslate"><span class="pre">ProtocolOperation.measure()</span></code> uses to run and
+save a sweep. Called as <code class="docutils literal notranslate"><span class="pre">runner(sweep,</span> <span class="pre">data_dir,</span> <span class="pre">name)</span></code> and must
+return the folder the data was saved to. Left unchanged if not
+given; the default runs <code class="docutils literal notranslate"><span class="pre">run_and_save_sweep</span></code>.</p></li>
+<li><p><strong>data_dir</strong> – Folder passed to <code class="docutils literal notranslate"><span class="pre">runner</span></code>. Left unchanged if not given;
+the default is the current directory.</p></li>
+</ul>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -1266,6 +1322,7 @@ Accepts either a <code class="docutils literal notranslate"><span class="pre">Pl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolOperation.output_params"><code class="docutils literal notranslate"><span class="pre">ProtocolOperation.output_params</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolOperation.platform_type"><code class="docutils literal notranslate"><span class="pre">ProtocolOperation.platform_type</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolOperation.report_output"><code class="docutils literal notranslate"><span class="pre">ProtocolOperation.report_output</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolOperation.sweep"><code class="docutils literal notranslate"><span class="pre">ProtocolOperation.sweep</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolOperation.total_attempts_made"><code class="docutils literal notranslate"><span class="pre">ProtocolOperation.total_attempts_made</span></code></a></li>
 </ul>
 </li>
@@ -1276,6 +1333,7 @@ Accepts either a <code class="docutils literal notranslate"><span class="pre">Pl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.ProtocolParameterBase.platform_type"><code class="docutils literal notranslate"><span class="pre">ProtocolParameterBase.platform_type</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.RUNNER_FUNCTION"><code class="docutils literal notranslate"><span class="pre">RUNNER_FUNCTION()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.analyze"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.analyze()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.correct"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.correct()</span></code></a></li>
@@ -1283,9 +1341,11 @@ Accepts either a <code class="docutils literal notranslate"><span class="pre">Pl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.load_data"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.load_data()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.measure"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.measure()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.operations"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.operations</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SuperOperationBase.sweep"><code class="docutils literal notranslate"><span class="pre">SuperOperationBase.sweep</span></code></a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.select_platform"><code class="docutils literal notranslate"><span class="pre">select_platform()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.SweepRunner"><code class="docutils literal notranslate"><span class="pre">SweepRunner</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.configure_protocols"><code class="docutils literal notranslate"><span class="pre">configure_protocols()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#labcore.protocols.base.serialize_fit_params"><code class="docutils literal notranslate"><span class="pre">serialize_fit_params()</span></code></a></li>
 </ul>
   </nav></div>

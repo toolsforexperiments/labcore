@@ -8,7 +8,8 @@ labcore.protocols.base
 
    .. autosummary::
    
-      select_platform
+      RUNNER_FUNCTION
+      configure_protocols
       serialize_fit_params
    
    .. rubric:: Classes
@@ -28,4 +29,5 @@ labcore.protocols.base
       ProtocolOperation
       ProtocolParameterBase
       SuperOperationBase
+      SweepRunner
    
