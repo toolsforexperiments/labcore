@@ -211,7 +211,10 @@ def indent_text(text: str, level: int = 0) -> str:
 def get_environment_packages() -> dict[str, str]:
     """
     Generates a dictionary with the names of the installed packages and their current version.
-    It detects if a package was installed in development mode and places the current commit hash instead of the version.
+    For packages installed in editable (development) mode whose source is in a git repository,
+    the current commit hash is used instead of the version, or ``"uncommitted-changes"`` if
+    that repository has uncommitted changes in tracked files. Only editable installs are
+    checked for git state; all other packages report their version.
     """
     packages = {}
     for dist in distributions():
