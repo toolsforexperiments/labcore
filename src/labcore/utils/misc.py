@@ -4,13 +4,16 @@ Various utility functions.
 """
 
 import inspect
+import json
 import logging
 from enum import Enum
-from importlib.metadata import distributions
+from importlib.metadata import Distribution, distributions
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Sequence, Tuple, TypeVar, Union
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
-from git import InvalidGitRepositoryError, Repo
+from git import InvalidGitRepositoryError, NoSuchPathError, Repo
 
 logger = logging.getLogger(__name__)
 
@@ -208,34 +211,54 @@ def indent_text(text: str, level: int = 0) -> str:
 def get_environment_packages() -> dict[str, str]:
     """
     Generates a dictionary with the names of the installed packages and their current version.
-    It detects if a package was installed in development mode and places the current commit hash instead of the version.
+    For packages installed in editable (development) mode whose source is in a git repository,
+    the current commit hash is used instead of the version, or ``"uncommitted-changes"`` if
+    that repository has uncommitted changes in tracked files. Only editable installs are
+    checked for git state; all other packages report their version.
     """
     packages = {}
     for dist in distributions():
         package_name = dist.metadata["Name"]
         version = dist.version
-        location = Path(str(dist.locate_file("")))
+        location = _editable_source_path(dist)
+
+        if location is None:
+            # Editable packages might appear twice in the list of distributions. If the one pointing to the repo appears second, it will get overwritten.
+            if package_name not in packages:
+                packages[package_name] = version
+            continue
 
         try:
             repo = Repo(location, search_parent_directories=True)
-            if repo.is_dirty():
-                raise RuntimeError(
-                    f"There are uncommitted changes in tracked files in {location}."
-                )
-            commit = repo.head.commit.hexsha
-            packages[package_name] = commit
-        except (InvalidGitRepositoryError, RuntimeError) as e:
-            if isinstance(e, RuntimeError):
-                logger.warning(
-                    f"The package {package_name} has uncommitted changes. Will not be tracked. Please fix"
-                )
-                packages[package_name] = "uncommitted-changes"
-            elif isinstance(e, InvalidGitRepositoryError):
-                # Editable packages might appear twice in the list of distributions. If the one pointing to the repo appears second, it will get overwritten.
-                if package_name not in packages:
-                    packages[package_name] = version
+        except (InvalidGitRepositoryError, NoSuchPathError):
+            if package_name not in packages:
+                packages[package_name] = version
+            continue
+
+        if repo.is_dirty():
+            logger.warning(
+                f"The package {package_name} has uncommitted changes. Will not be tracked. Please fix"
+            )
+            packages[package_name] = "uncommitted-changes"
+        else:
+            packages[package_name] = repo.head.commit.hexsha
 
     return packages
+
+
+def _editable_source_path(dist: Distribution) -> Optional[Path]:
+    """Return the source directory of an editable (development) install, or None
+    if ``dist`` is not an editable install. Uses ``direct_url.json`` (PEP 610)."""
+    text = dist.read_text("direct_url.json")
+    if text is None:
+        return None
+    direct_url = json.loads(text)
+    if not direct_url.get("dir_info", {}).get("editable", False):
+        return None
+    url = urlparse(direct_url.get("url", ""))
+    if url.scheme != "file":
+        return None
+    return Path(url2pathname(url.path))
 
 
 def commit_changes_in_repo(current_dir: Path) -> Optional[str]:
