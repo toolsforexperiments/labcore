@@ -8,6 +8,7 @@ parameter optimization lifecycle (success/retry/failure).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -673,13 +674,53 @@ class TestProtocolBase:
         assert proto.success is False
         assert "evaluate" not in log2  # second op never ran
 
-    def test_execute_generates_html_report(self, tmp_path):
+    def test_execute_generates_html_report(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
         op, _ = make_simple_op(status=OperationStatus.SUCCESS)
-        report_path = tmp_path / "sub" / "report.html"
-        proto = make_protocol([op], report_path=report_path)
+        proto = make_protocol([op])
         proto.execute()
-        assert report_path.exists()
-        assert list(tmp_path.rglob("*.html")) == [report_path]
+        report = proto.report_path
+        assert report.exists()
+        assert [p.relative_to(tmp_path) for p in tmp_path.rglob("*.html")] == [report]
+        # protocol_reports/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>/<name>_report.html
+        assert report.name == f"{proto.name}_report.html"
+        assert report.parent.parent.parent == Path("protocol_reports")
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", report.parent.parent.name)
+        assert re.fullmatch(
+            rf"\d{{4}}-\d{{2}}-\d{{2}}T\d{{6}}_[0-9a-f]{{8}}-{proto.name}",
+            report.parent.name,
+        )
+
+    def test_repeated_execute_raises_instead_of_overwriting(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.chdir(tmp_path)
+        op, log = make_simple_op(status=OperationStatus.SUCCESS)
+        proto = make_protocol([op])
+        proto.execute()
+        n_calls = len(log)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert len(log) == n_calls  # nothing ran on the second execute
+
+    def test_explicit_report_path_is_used(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "custom" / "my_report.html"
+        proto = make_protocol([op], report_path=target)
+        proto.execute()
+        assert proto.report_path == target
+        assert list(tmp_path.rglob("*.html")) == [target]
+        assert not (tmp_path / "protocol_reports").exists()
+
+    def test_existing_report_path_raises(self, tmp_path):
+        op, _ = make_simple_op(status=OperationStatus.SUCCESS)
+        target = tmp_path / "my_report.html"
+        target.write_text("old report")
+        proto = make_protocol([op], report_path=target)
+        with pytest.raises(FileExistsError):
+            proto.execute()
+        assert target.read_text() == "old report"
 
 
 # ===========================================================================

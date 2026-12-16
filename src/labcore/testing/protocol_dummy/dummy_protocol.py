@@ -69,7 +69,7 @@ class DummySuperOperation(SuperOperationBase):
 
 
 class DummyProtocol(ProtocolBase):
-    def __init__(self, params: Any = None, report_path: Path = Path("")) -> None:
+    def __init__(self, params: Any = None, report_path: Path | None = None) -> None:
         super().__init__(report_path)
 
         # Create main branch

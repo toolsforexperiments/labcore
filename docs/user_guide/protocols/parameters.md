@@ -118,8 +118,9 @@ configuration knob, say). Calling a parameter under an unimplemented
 platform raises immediately, which surfaces missing support fast rather
 than silently falling through.
 
-This is the common pattern in real toolboxes — see for example
-`SaturationSpecDriveGain` in `CQEDToolbox`, which is QICK-only.
+Real toolboxes do this. In `CQEDToolbox`, for example, `NEchos` implements
+only `DUMMY` and `QICK`, and the flux-sweep parameters such as `StartFlux`
+implement only `DUMMY`.
 
 ## Reusing a parameter across operations
 

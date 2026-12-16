@@ -85,17 +85,17 @@ from cqedtoolbox.protocols.operations import (
 
 class QubitTuneup(ProtocolBase):
 
-    def __init__(self, params, report_path: Path | None = None):
+    def __init__(self, params, geometry, report_path: Path | None = None):
         super().__init__(report_path)
 
         self.root_branch = BranchBase("QubitTuneup")
         self.root_branch.extend([
-            ResonatorSpectroscopy(params),
-            ResonatorSpectroscopyVsGain(params),
+            ResonatorSpectroscopy(params, geometry),
+            ResonatorSpectroscopyVsGain(params, geometry),
             SaturationSpectroscopy(params),
             PowerRabi(params),
             PiSpectroscopy(params),
-            ResonatorSpectroscopyAfterPi(params),
+            ResonatorSpectroscopyAfterPi(params, geometry),
             T1Operation(params),
             T2ROperation(params),
             T2EOperation(params),
@@ -111,6 +111,9 @@ A few things worth pointing out:
   the parameters proxy through (typically an `instrumentserver`
   parameter-manager proxy on real hardware; `None` on `DUMMY`). See
   {doc}`parameters`.
+- `geometry` is passed only to the resonator operations, which use it to
+  pick the resonator fit model. It is a `ResonatorGeometry` member or its
+  name as a string: `"hanger"`, `"reflection"` or `"transmission"`.
 - `BranchBase.extend([...])` adds a list of operations in one call;
   `BranchBase.append(op)` adds them one at a time. Both return the branch
   so you can chain.
@@ -118,7 +121,7 @@ A few things worth pointing out:
 To run it:
 
 ```python
-qt = QubitTuneup(params=my_proxy, report_path=Path("./reports/qubit_tuneup.html"))
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
 qt.execute()
 ```
 
@@ -129,12 +132,22 @@ lifecycle, and assembles a final HTML report. Three outputs are worth
 checking:
 
 ```python
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
 qt.execute()
 
 qt.success           # True / False / None
                      # None means execute() was not called
 qt.executed_items    # list of operations and conditions that actually ran
                      # (with their report_output filled in)
+```
+
+A protocol instance runs once. To run the protocol again, create a new
+instance first; calling `execute()` a second time on the same instance
+raises a `FileExistsError` (see "The protocol report" below).
+
+```python
+qt = QubitTuneup(params=my_proxy, geometry="hanger")
+qt.execute()  # a new run with its own report folder
 ```
 
 Before any operation runs, the protocol calls `verify_all_parameters()`,
@@ -151,9 +164,31 @@ that includes everything that ran up to the failure.
 ## The protocol report
 
 At the end of `execute()`, the protocol writes a self-contained HTML
-report to `report_path`. If you don't pass `report_path`, it defaults to
-`<ProtocolName>_report.html` in the current directory. Missing parent
-folders are created.
+report into a new folder under `protocol_reports/` in the current directory,
+named with the same standard as measurement data:
+
+```
+protocol_reports/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<ProtocolName>/<ProtocolName>_report.html
+```
+
+`ID` is the first 8 characters of a UUID. After `execute()`,
+`protocol.report_path` points to the report that was written.
+
+To write the report to a specific file instead, pass `report_path`. This
+works like the `filepath` argument of `DDH5Writer`: the given file is used
+as is and no dated folder is created.
+
+```python
+qt = QubitTuneup(
+    params=my_proxy, geometry="hanger", report_path=Path("./tuneup_report.html")
+)
+```
+
+Reports are never overwritten. If the report file already exists,
+`execute()` raises a `FileExistsError` before running any operation. In
+particular, calling `execute()` twice on the same protocol instance raises,
+since the first run already set `report_path`; create a new instance to run
+the protocol again.
 
 The report has a table of contents linking to one section per operation
 or condition that ran, in execution order. Inside each section you will
@@ -171,11 +206,6 @@ find:
 :alt: A QubitTuneup protocol report
 :align: center
 ```
-
-:::{warning}
-Re-running a protocol **overwrites** the file at `report_path`. Pass a
-different `report_path` if you want to keep an earlier report.
-:::
 
 ## Super-operations: a retry boundary around several operations
 
