@@ -672,26 +672,35 @@ class DDH5Writer(object):
         ``<basedir>/YYYY-MM-DD/YYYY-mm-ddTHHMMSS_<ID>-<name>``.
         In this implementation we use the first 8 characters of a UUID as ID.
 
-        :returns: The folder path.
+        :returns: The selected folder, including any collision suffix. An explicit
+            path outside the data root keeps its original parent.
         """
+        if self.filepath is not None:
+            folder = self.filepath.parent
+            if folder.is_relative_to(self.basedir):
+                return folder.relative_to(self.basedir)
+            return folder
+
+        now = datetime.datetime.now()
         ID = str(self.uuid).split("-")[0]
-        parent = f"{datetime.datetime.now().replace(microsecond=0).isoformat().replace(':', '')}_{ID}"
+        parent = f"{now:%Y-%m-%dT%H%M%S}_{ID}"
         if self.name:
             parent += f"-{self.name}"
-        path = Path(time.strftime("%Y-%m-%d"), parent)
-        return path
+        return Path(now.strftime("%Y-%m-%d"), parent)
 
     def data_file_path(self) -> Path:
         """Determine the filepath of the data file.
 
         :returns: The filepath of the data file.
         """
-        data_folder_path = Path(self.basedir, self.data_folder())
-        appendix = ""
+        if self.filepath is not None:
+            return self.filepath
+
+        base = self.basedir / self.data_folder()
+        data_folder_path = base
         idx = 2
         while data_folder_path.exists():
-            appendix = f"-{idx}"
-            data_folder_path = Path(self.basedir, str(self.data_folder()) + appendix)
+            data_folder_path = base.with_name(f"{base.name}-{idx}")
             idx += 1
 
         return Path(data_folder_path, self.filename)
