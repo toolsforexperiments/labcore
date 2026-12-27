@@ -1,5 +1,8 @@
 """Tests for labcore.data.datadict_storage"""
 
+from datetime import datetime
+from unittest.mock import patch
+
 import numpy as np
 import pytest
 
@@ -110,6 +113,40 @@ def test_ddh5writer_data_persisted_incrementally(tmp_path):
     assert snap3.nrecords() == 3
     np.testing.assert_array_equal(snap3.data_vals("x"), [1.0, 2.0, 3.0])
     np.testing.assert_array_equal(snap3.data_vals("z"), [10.0, 20.0, 30.0])
+
+
+def test_ddh5writer_keeps_run_path_across_midnight(tmp_path, simple_dd):
+    with patch("labcore.data.datadict_storage.datetime") as clock:
+        clock.datetime.now.return_value = datetime(2025, 12, 31, 23, 59, 59)
+        with DDH5Writer(simple_dd, basedir=tmp_path) as writer:
+            path = writer.filepath
+            assert path.parent.parent == tmp_path / "2025-12-31"
+            clock.datetime.now.return_value = datetime(2026, 1, 1)
+            assert tmp_path / writer.data_folder() == path.parent
+            assert writer.data_file_path() == path
+
+    assert tmp_path / writer.data_folder() == path.parent
+    assert path.is_file()
+
+
+def test_ddh5writer_reports_the_selected_folder_after_a_collision(tmp_path, simple_dd):
+    writer = DDH5Writer(simple_dd, basedir=tmp_path, name="run")
+    with patch("labcore.data.datadict_storage.datetime") as clock:
+        clock.datetime.now.return_value = datetime(2025, 6, 1, 12)
+        taken = tmp_path / writer.data_folder()
+        taken.mkdir(parents=True)
+        with writer:
+            actual = taken.with_name(f"{taken.name}-2")
+            assert writer.filepath.parent == actual
+            assert tmp_path / writer.data_folder() == actual
+            assert writer.data_file_path() == writer.filepath
+
+
+def test_ddh5writer_respects_explicit_path(tmp_path, simple_dd):
+    path = tmp_path / "custom.ddh5"
+    with DDH5Writer(simple_dd, basedir=tmp_path / "runs", filepath=path) as writer:
+        assert writer.data_folder() == path.parent
+        assert writer.data_file_path() == path
 
 
 def test_ddh5writer_file_structure(tmp_path):
