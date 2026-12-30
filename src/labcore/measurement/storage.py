@@ -125,7 +125,8 @@ def run_and_save_sweep(
 
     :param sweep: Sweep object to iterate through.
     :param data_dir: Directory of file location.
-    :param name: Name of the file.
+    :param name: Sweep name appended to the dataset directory. Avoid dots, commas,
+        control characters, path separators, Windows-reserved punctuation and trailing spaces.
     :param ignore_all_None_results: if ``True``, don't save any records that contain a ``None``.
         if ``False``, only do not save records that are all-``None``.
     :param  save_action_kwargs: If ``True``, the action_kwargs of the sweep will be saved as a json file named after
@@ -146,8 +147,14 @@ def run_and_save_sweep(
     :param safe_write_mode: Indicates if the data should be written in safe mode or not. Look into ddh5 writer for more
         info.
 
+    :raises ValueError: If the sweep name contains unsupported characters.
     :raises TypeError: A Typerror is raised if the object passed for archive_files is not correct
     """
+    if name.endswith(" ") or any(
+        ord(char) < 32 or char in '<>:"/\\|?*.,' for char in name
+    ):
+        raise ValueError(f"Invalid sweep name: {name!r}")
+
     data_dict = _create_datadict_structure(sweep)
 
     # Creates a file even when it fails.
